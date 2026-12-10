@@ -1,0 +1,130 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fine-tuning — Live Concept</title>
+<style>
+/* VOICE: from generalist to specialist
+   IDEA: a general model writes a generic HR email; fine-tuning feeds it our own examples, part of its brain re-forms into a specialist core, and it now writes in our voice.
+   LAYOUT: scene centre-right, word top-left, tabbed panel bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:26ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(430px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Fine-tuning turns a general model into a specialist"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Specialisation</div><div class="w">FINE-<br>TUNING</div><div class="l">from a generalist to our specialist</div></div>
+<div class="mode" id="mode">
+ <div class="pill" id="tabs" style="display:none"></div>
+ <div class="pill" id="opt"></div>
+ <div class="cap" id="cap"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',card:'#111827',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',glow:'#4F46E5',ink:'#111827',card:'#FFFFFF',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',card:'#F7F0E1',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night',TAB='ft',OPT=0;
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.05,300);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const AT=atlas();const DIGS=[];
+const mkDig=(sz,role='dig')=>{const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:AT},time:{value:0},color:{value:new THREE.Color()},size:{value:sz},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),15.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});m.userData.role=role;DIGS.push(m);return m};
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+const LABS=[];function label(t,h,font,role='ink',w=1024){const c=document.createElement('canvas');c.width=w;c.height=128;const m=new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0});const o=new THREE.Mesh(new THREE.PlaneGeometry(h*w/128,h),m);o.userData={c,font,t:null,w};setLab(o,t);S.add(o);LABS.push({o,role});return o}
+function setLab(o,t){if(o.userData.t===t)return;o.userData.t=t;const {c,font,w}=o.userData;const x=c.getContext('2d');x.clearRect(0,0,w,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,w/2,66);o.material.map.needsUpdate=true}
+// brain with movable nodes; some nodes can turn into a specialist core
+function makeBrain(c,N,r,specFrac=0){const P=[],Q=[],spec=[];while(P.length<N){const p=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);if(p.lengthSq()>1)continue;p.multiplyScalar(r);P.push(p.clone().add(c));const s=Math.random()<specFrac;spec.push(s);
+  // specialist target: a tight, ordered ring-sphere in front
+  const q=s?new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1).normalize().multiplyScalar(r*.42*(.85+Math.random()*.15)).add(c).add(new THREE.Vector3(0,0,r*.2)):p.clone().add(c);Q.push(q)}
+ const pairs=[];P.forEach((a,i)=>{const d=P.map((b,j)=>[a.distanceToSquared(b),j]).sort((x,y)=>x[0]-y[0]);for(let k=1;k<=2;k++)pairs.push([i,d[k][1]])});
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(pairs.length*6),3));const col=new Float32Array(pairs.length*8);lg.setAttribute('color',new THREE.BufferAttribute(col,4));
+ const lm=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});const ls=new THREE.LineSegments(lg,lm);ls.frustumCulled=false;S.add(ls);
+ const iN=[],iS=[];spec.forEach((s,i)=>(s?iS:iN).push(i));
+ const mkP=(idx,role)=>{const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(idx.length*3),3));g.setAttribute('seed',seedAttr(idx.length));const m=mkDig(.012,role);const p=new THREE.Points(g,m);p.frustumCulled=false;S.add(p);return {g,m,idx}};
+ const ph=pairs.map(()=>Math.random());const B={c,P,Q,spec,pairs,lg,lm,col,ph,pn:mkP(iN,'dig'),ps:mkP(iS,'hot'),k:0,flash:0,cur:P.map(p=>p.clone())};return B}
+function brainUpd(B,now,v,e,k){B.k=lerp(B.k,k,.04);B.flash*=.95;const cur=B.cur;for(let i=0;i<B.P.length;i++){const w=B.spec[i]?ease(B.k):0;cur[i].copy(B.P[i]).lerp(B.Q[i],w)}
+ [B.pn,B.ps].forEach(s=>{const pa=s.g.attributes.position;s.idx.forEach((i,j)=>pa.setXYZ(j,cur[i].x,cur[i].y,cur[i].z));pa.needsUpdate=true});B.pn.m.uniforms.op.value=v*.8;B.ps.m.uniforms.op.value=v*.9;
+ const lp=B.lg.attributes.position,base=new THREE.Color(e.dig),hot=new THREE.Color(e.hot);B.pairs.forEach(([a,b],i)=>{lp.setXYZ(i*2,cur[a].x,cur[a].y,cur[a].z);lp.setXYZ(i*2+1,cur[b].x,cur[b].y,cur[b].z);const sp=B.spec[a]&&B.spec[b]&&B.k>.2;const c=sp?base.clone().lerp(hot,Math.min(1,B.k)):base;
+  const f=.12+.88*Math.pow(Math.max(0,Math.sin(now*(1.3+B.ph[i]*2)+B.ph[i]*60)),10);const al=v*Math.min(1,(sp?(e.add?.12+.3*f:.3+.4*f):.1+.65*f)+B.flash*.3);for(let q=0;q<2;q++){const o=(i*2+q)*4;B.col[o]=c.r;B.col[o+1]=c.g;B.col[o+2]=c.b;B.col[o+3]=al}});lp.needsUpdate=true;B.lg.attributes.color.needsUpdate=true;B.lm.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending}
+// text card with wrapping and typing
+function textCard(w,h){const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const g=new THREE.Group();S.add(g);
+ const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}));g.add(bg);
+ const bd=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>new THREE.Vector3(a*w/2,b*h/2,.001))),new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}));g.add(bd);
+ const tx=new THREE.Mesh(new THREE.PlaneGeometry(w,h),new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,opacity:0}));tx.position.z=.002;g.add(tx);return {g,bg,bd,tx,cv,shown:-1,text:'',head:''}}
+function drawCard(C,head,text,n){const x=C.cv.getContext('2d');const W=C.cv.width,H=C.cv.height;x.clearRect(0,0,W,H);x.fillStyle='#fff';x.textBaseline='top';x.font='600 34px Inter,system-ui,sans-serif';x.globalAlpha=.6;x.fillText(head,44,36);x.globalAlpha=1;
+ x.font='400 50px Georgia,serif';const t=text.slice(0,n);let y=100;t.split('\n').forEach(par=>{let line='';par.split(' ').forEach(wd=>{const test=line?line+' '+wd:wd;if(x.measureText(test).width>W-88){x.fillText(line,44,y);y+=66;line=wd}else line=test});x.fillText(line,44,y);y+=70});C.tx.material.map.needsUpdate=true}
+// ================= fine-tuning =================
+const F={};const FC=new THREE.Vector3(-.7,.1,0);
+F.brain=makeBrain(FC,460,1.0,.38);
+F.prompt=textCard(3.2,.62);F.prompt.g.position.set(2.45,1.45,0);drawCard(F.prompt,'PROMPT','Write a short rejection email to a candidate.',999);
+F.out=textCard(3.2,2.05);F.out.g.position.set(2.45,-.05,0);
+const OUT=['Dear Applicant,\nWe regret to inform you that your application was not successful. We wish you every success in the future.\nRegards, HR Department','Hi Aynur,\nThank you for the time and energy you gave us. We chose another candidate this time, but your profile impressed the team and we would love to stay in touch.\nWarmly, the Talent Team'];
+F.tag=label('',.26,'italic 80px Georgia,serif','ink');F.tag.position.set(-.7,-1.35,0);
+F.prog=new THREE.Mesh(new THREE.PlaneGeometry(1,.05),new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}));F.prog.position.set(-.7,-1.62,0);S.add(F.prog);
+F.ex=['our tone of voice','our job descriptions','our rejection emails','our policy answers','our interview notes','our offer letters'].map(t=>{const o=label(t,.3,'italic 88px Georgia,serif','hot',768);return {o,t0:-9}});F.exI=0;F.exLast=0;
+F.beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}));S.add(F.beam);
+let ftStart=0,typeStart=0;
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+[['ft','Fine-tuning']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{TAB=k;paint()};$('tabs').appendChild(b)});
+function setOpt(i){OPT=i;const now=performance.now()/1000;if(i===1){ftStart=now;typeStart=now+4.2}else{typeStart=now+.4}F.out.shown=-1}
+function paint(){const e=ENV[envKey];const o=$('opt');o.innerHTML='';o.style.display=TAB==='ft'?'flex':'none';['General model','Fine-tuned on our HR'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{setOpt(i);paint()};b.style.background=i===OPT?e.uiOn:'transparent';b.style.color=i===OPT?'#fff':e.uiInk;o.appendChild(b)});
+ [$('tabs'),o].forEach(el=>el.style.background=e.ui);[...$('tabs').children].forEach(b=>{const on=b.dataset.k===TAB;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk});
+ const W=$('word');W.querySelector('.w').innerHTML=TAB==='ft'?'FINE-<br>TUNING':'DISTIL-<br>LATION';W.querySelector('.eb').textContent=TAB==='ft'?'Specialisation':'Teacher and student';W.querySelector('.l').textContent=TAB==='ft'?'from a generalist to our specialist':'a big model teaches a small one';
+ $('cap').textContent=TAB==='ds'?'Distillation: a large "teacher" model shows a small "student" model how to answer. The student keeps most of the skill, but is much faster and cheaper to run.':OPT===0?'A general model knows a bit of everything. Its email is correct, but generic: it could come from any company.':'Fine-tuning: we train it further on our own examples. Part of its brain re-forms into a specialist, and it now writes in our voice. RAG gives it documents to read; fine-tuning changes how it behaves.'}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ DIGS.forEach(d=>{d.uniforms.color.value.set(e[d.userData.role]);d.blending=b});LABS.forEach(({o,role})=>o.material.color.set(e[role]));
+ [F.prompt,F.out].forEach(C=>{C.bg.material.color.set(e.card);C.bd.material.color.set(e.dig);C.tx.material.color.set(e.ink)});F.prog.material.color.set(e.hot);F.beam.material.color.set(e.acc);F.beam.material.blending=b;
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0,snap=true;
+function restart(){T0=performance.now()/1000;TAB='ft';setOpt(0);typeStart=T0+2.2;F.brain.k=0;paint();$('word').style.opacity=0;$('mode').classList.remove('on');snap=true}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+applyEnv();restart();
+// ---------- loop ----------
+const VIS={ft:0};const POS={ft:new THREE.Vector3(.9,.05,0)};const clock=new THREE.Clock(),camT=new THREE.Vector3(),camP=new THREE.Vector3();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0,e=ENV[envKey];DIGS.forEach(d=>d.uniforms.time.value=now);
+ const intro=seg(t,.1,1.2);Object.keys(VIS).forEach(s=>VIS[s]=lerp(VIS[s],TAB===s?1:0,1-Math.exp(-dt*2.6)));
+ const tg=POS[TAB],cp=tg.clone().add(new THREE.Vector3(0,.3,12.4));if(snap){camT.copy(tg);camP.copy(cp);snap=false}else{camT.lerp(tg,1-Math.exp(-dt*2.2));camP.lerp(cp,1-Math.exp(-dt*2.2))}
+ cam.position.copy(camP).sub(camT).applyAxisAngle(new THREE.Vector3(0,1,0),Math.sin(now*.12)*.05).add(camT);cam.lookAt(camT);
+ // --- fine-tuning ---
+ const v=VIS.ft*intro;const training=OPT===1&&now-ftStart<4;const tk=OPT===1?seg(now-ftStart,.3,3.8):0;
+ brainUpd(F.brain,now,v,e,tk);
+ if(training&&now-F.exLast>.55){F.exLast=now;const x=F.ex[F.exI++%F.ex.length];x.t0=now;x.y=.6+Math.random()*1.4;F.brain.flash=Math.min(1,F.brain.flash+.3)}
+ F.ex.forEach(x=>{const u=(now-x.t0)/1.4;const on=u>=0&&u<=1;const p=new THREE.Vector3(-2.9,x.y||1,0).lerp(FC,ease(u));x.o.position.copy(p);x.o.scale.setScalar(1-u*.7);x.o.material.opacity=on?v*Math.min(1,u*4)*(1-seg(u,.75,1)):0});
+ F.prog.scale.x=Math.max(.001,1.8*(OPT===1?Math.min(1,(now-ftStart)/3.8):0));F.prog.position.x=-.7-.9+F.prog.scale.x/2;F.prog.material.opacity=v*(training?.9:OPT===1?.5:0);
+ setLab(F.tag,OPT===0?'general model':training?'training on our examples…':'our HR specialist');F.tag.material.color.set(OPT===1&&!training?e.hot:e.ink);F.tag.material.opacity=v*.9;
+ [F.prompt,F.out].forEach((C,i)=>{const o=v*(i===0?1:seg(now-typeStart,-.3,.2));C.bg.material.opacity=o*(e.add?.85:.95);C.bd.material.opacity=o*.6;C.tx.material.opacity=o});
+ F.out.bd.material.color.set(OPT===1?e.hot:e.dig);
+ const txt=OUT[OPT];const n=now<typeStart?0:Math.min(txt.length,Math.floor((now-typeStart)*42));if(n!==F.out.shown){F.out.shown=n;drawCard(F.out,OPT===0?'GENERAL MODEL':'FINE-TUNED ON OUR HR',txt,n)}
+ const bp=F.beam.geometry.attributes.position;bp.setXYZ(0,FC.x+1,FC.y,0);bp.setXYZ(1,.85,-.15,0);bp.needsUpdate=true;F.beam.material.opacity=v*(now>typeStart&&n<txt.length?.5:.12);
+ $('word').style.opacity=t>1.2?1:0;if(t>2.5)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

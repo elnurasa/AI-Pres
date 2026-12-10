@@ -1,0 +1,146 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Reasoning — Live Concept</title>
+<!-- Brain model: Sugarizer Human Body activity (Apache 2.0). -->
+<style>
+/* VOICE: it stops and thinks
+   IDEA: start from the LLM's cloud of nodes; it gathers into a real brain seen up close. A quick question flashes one area; a hard question lights the brain area by area as the model reasons step by step, with a thinking clock.
+   LAYOUT: brain centre, question above, steps right, answer below; word top-left, switch bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:26ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(440px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A cloud of nodes becomes a brain; areas light up one by one as it reasons through a hard question"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Brain</div><div class="w">REASONING</div><div class="l">it stops and thinks before it answers</div></div>
+<div class="mode" id="mode">
+ <div class="pill" id="opt"></div>
+ <div class="cap" id="cap"></div>
+</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',bad:'#F87171',ok:'#34D399',glow:'#C7D2FE',ink:'#E2E8F0',card:'#111827',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',bad:'#B91C1C',ok:'#047857',glow:'#4F46E5',ink:'#111827',card:'#FFFFFF',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',bad:'#9B2C2C',ok:'#3F6B3A',glow:'#B7791F',ink:'#3B2A1A',card:'#F7F0E1',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.02,100);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const AT=atlas();
+const mkDig=sz=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:AT},time:{value:0},color:{value:new THREE.Color()},size:{value:sz},op:{value:0}},
+ vertexShader:`attribute float seed;attribute float a;varying float vS;varying float vA;uniform float size;void main(){vS=seed;vA=a;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),12.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;varying float vA;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw*vA);}`});
+const bodyDig=mkDig(.01),headDig=mkDig(.008),burstDig=mkDig(.012);
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+const REG=[];const reg=(m,role,blend=true)=>{REG.push({m,role,blend});return m};
+const lineM=(role='dig')=>reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),role);
+function label(t,h,font,role='ink',w=1024){const c=document.createElement('canvas');c.width=w;c.height=128;const m=reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0}),role,false);const o=new THREE.Mesh(new THREE.PlaneGeometry(h*w/128,h),m);o.userData={c,font,t:null,w};setLab(o,t);S.add(o);return o}
+function setLab(o,t){if(o.userData.t===t)return;o.userData.t=t;const {c,font,w}=o.userData;const x=c.getContext('2d');x.clearRect(0,0,w,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,w/2,66);o.material.map.needsUpdate=true}
+function frameRect(w,h,role='dig'){return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>new THREE.Vector3(a*w/2,b*h/2,0))),lineM(role))}
+function card(w,h,role='acc'){const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const g=new THREE.Group();S.add(g);
+ const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'card',false));g.add(bg);const fr=frameRect(w,h,role);g.add(fr);
+ const tx=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,opacity:0}),'ink',false));tx.position.z=.002;g.add(tx);return {g,bg,fr,tx,cv,shown:-1,key:''}}
+function drawCard(C,head,text,n,fs=50){const x=C.cv.getContext('2d');const W=C.cv.width,H2=C.cv.height;x.clearRect(0,0,W,H2);x.fillStyle='#fff';x.textBaseline='top';x.font='600 38px Inter,system-ui,sans-serif';x.globalAlpha=.6;x.fillText(head,48,40);x.globalAlpha=1;x.font='400 '+fs+'px Georgia,serif';let y=104;text.slice(0,n).split('\n').forEach(l=>{x.fillText(l,48,y);y+=fs*1.4});C.tx.material.map.needsUpdate=true}
+function setCard(C,o,e,frameRole){C.bg.material.opacity=o*(e.add?.85:.95);C.fr.material.opacity=o*.85;C.tx.material.opacity=o;if(frameRole)C.fr.material.color.set(e[frameRole])}
+const loader=new GLTFLoader();
+const parse=f=>fetch(f).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>new Promise((res,rej)=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',res,rej)}));
+const bone=(o,n)=>{let f=null;o.traverse(b=>{if(!f&&b.isBone&&b.name.replace(/^mixamorig:?/,'')===n)f=b});return f};
+const X={};let READY=false;const brainDig=mkDig(.011),cloudDig=mkDig(.011);
+const BC=new THREE.Vector3(.3,-.02,0),BL=1.6;
+parse('Brain.txt').then(bg=>{$('ld').remove();
+ const brain=bg.scene;const holder=new THREE.Group();holder.position.copy(BC);holder.rotation.y=-.62;holder.rotation.x=.08;S.add(holder);holder.add(brain);brain.scale.setScalar(BL);X.holder=holder;X.brain=brain;
+ let geo=null;brain.traverse(m=>{if(m.isMesh){geo=m.geometry;m.material=reg(new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0}),'hot');X.bmat=m.material;m.renderOrder=11}});
+ const P=geo.attributes.position;const N=P.count;const pos=new Float32Array(N*3),st=new Float32Array(N*3);
+ // start: the LLM's round cloud of nodes
+ for(let i=0;i<N;i++){pos[i*3]=P.getX(i);pos[i*3+1]=P.getY(i);pos[i*3+2]=P.getZ(i);let v;do{v=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1)}while(v.lengthSq()>1);v.multiplyScalar(.36);st[i*3]=v.x;st[i*3+1]=v.y;st[i*3+2]=v.z}
+ const pg=new THREE.BufferGeometry();pg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));pg.setAttribute('seed',seedAttr(N));pg.setAttribute('a',new THREE.Float32BufferAttribute(new Float32Array(N).fill(1),1));
+ const pts=new THREE.Points(pg,brainDig);pts.frustumCulled=false;pts.renderOrder=12;brain.add(pts);
+ // cloud links between near nodes (start positions), as in the LLM slide
+ const idx=[];const M=Math.min(N,900);for(let i=0;i<M;i++){let best=-1,bd=9;for(let j=0;j<M;j++){if(j===i)continue;const dx=st[i*3]-st[j*3],dy=st[i*3+1]-st[j*3+1],dz=st[i*3+2]-st[j*3+2];const d=dx*dx+dy*dy+dz*dz;if(d<bd){bd=d;best=j}}idx.push(i,best)}
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(idx.length*3),3));const lm=reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'dig');const ls=new THREE.LineSegments(lg,lm);ls.frustumCulled=false;brain.add(ls);
+ X.bp={pg,pos,st,N,k:-1,idx,lg,lm};
+ const RG=[[0,.25,.42],[0,.42,-.12],[.38,-.05,.12],[0,.05,-.45]].map(a=>new THREE.Vector3(...a));X.rg=RG;X.near=RG.map(c=>{const w=new Float32Array(N);for(let i=0;i<N;i++){const dx=pos[i*3]-c.x,dy=pos[i*3+1]-c.y,dz=pos[i*3+2]-c.z;w[i]=Math.exp(-(dx*dx+dy*dy+dz*dz)/.035)}return w});
+ build();applyEnv();restart();READY=true}).catch(e=>{$('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)});
+const RW=v=>X.brain.localToWorld(v.clone());
+const STEPS=['Which teams are most overloaded?','What does each role cost?','Which hire unlocks the most work?','Check: total within budget'];
+function build(){
+ X.sent=label('Our people are our greatest  asset',.2,'italic 70px Georgia,serif','ink',1536);X.sent.position.set(BC.x,-.75,0);
+ X.q=card(2.4,.58,'dig');X.q.g.position.set(.95,1.04,0);
+ X.ans=card(2.4,.58,'acc');X.ans.g.position.set(1.0,-1.06,0);
+ X.timer=label('',.12,'500 64px ui-monospace,Menlo,monospace','hot');X.timer.position.set(2.35,.64,0);
+ X.steps=STEPS.map((t,i)=>{const y=.45-i*.3;const l=label((i+1)+'.  '+t,.14,'italic 62px Georgia,serif','ink',1536);l.position.set(2.3,y,0);
+  const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),lineM('hot'));S.add(ln);return {l,ln,x:1.62,y}});
+ X.pulse=(()=>{const N=40;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));const m=reg(new THREE.PointsMaterial({size:.1,map:GT,transparent:true,depthWrite:false}),'hot');const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=14;S.add(p);return {g,m,N,list:[]}})();
+ X.glow=new THREE.Sprite(reg(new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0}),'hot'));X.glow.scale.setScalar(3.4);X.glow.position.copy(BC);S.add(X.glow)}
+const Q=[{q:'When is the performance review deadline?',a:'December 15.',time:.4},{q:'We can hire 3 people on a 9,000 AZN monthly budget.\nWhich roles first?',a:'Hire a payroll specialist and a recruiter now;\nadd the data analyst next quarter.',time:18}];
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+let OPT=0,opT=0;function go(){opT=performance.now()/1000;if(X.ans)X.ans.shown=-1;if(X.q)X.q.shown=-1;if(X.pulse)X.pulse.list.length=0}
+function paint(){const e=ENV[envKey];const o=$('opt');o.innerHTML='';['Quick question','Hard question'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{OPT=i;go();paint()};b.style.background=i===OPT?e.uiOn:'transparent';b.style.color=i===OPT?'#fff':e.uiInk;o.appendChild(b)});o.style.background=e.ui;
+ $('cap').textContent=OPT===0?'A simple question: one quick flash, and the answer comes at once.':'A hard question: the model stops and thinks. It works through the problem step by step (chain of thought), lighting one area after another, and spends more time on it (test-time compute).'}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ brainDig.uniforms.color.value.set(e.dig);brainDig.blending=b;REG.forEach(({m,role,blend})=>{m.color.set(e[role]);m.blending=blend?b:THREE.NormalBlending;m.needsUpdate=true});
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0;
+function restart(){T0=performance.now()/1000;OPT=0;go();opT=T0+5.2;paint();$('word').style.opacity=0;$('mode').classList.remove('on')}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+const clock=new THREE.Clock();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;brainDig.uniforms.time.value=now;
+ if(!READY){R.render(S,cam);return}const e=ENV[envKey];const ot=now-opT;const hard=OPT===1;const intro=seg(t,.1,1);
+ // camera: the LLM's cloud seen from afar, then the brain up close
+ const zk=seg(t,1.6,4.4);const d=lerp(10.5,7.2,zk);cam.position.set(.9+Math.sin(now*.1)*.15,.15+.05*zk,d);cam.lookAt(.9,.12,0);
+ X.holder.rotation.y=-.62+Math.sin(now*.18)*.12*zk;
+ // cloud -> brain
+ const bk=seg(t,1.8,4.6);const B=X.bp;const morph=bk;brainDig.uniforms.color.value.set(e.dig).lerp(new THREE.Color(e.hot),seg(t,3.6,4.8));
+ if(Math.abs(morph-B.k)>1e-4){B.k=morph;const pa=B.pg.attributes.position;for(let i=0;i<B.N;i++){const w=ease(Math.min(1,Math.max(0,(morph*1.25-(i%7)*.04))));pa.setXYZ(i,lerp(B.st[i*3],B.pos[i*3],w),lerp(B.st[i*3+1],B.pos[i*3+1],w),lerp(B.st[i*3+2],B.pos[i*3+2],w))}pa.needsUpdate=true;
+  const lp=B.lg.attributes.position;for(let j=0;j<B.idx.length;j++){const i=B.idx[j];lp.setXYZ(j,pa.getX(i),pa.getY(i),pa.getZ(i))}lp.needsUpdate=true}
+ B.lm.opacity=intro*(1-seg(t,2.2,3.6))*(.35+.25*Math.sin(now*3));
+ X.sent.material.opacity=intro*(1-seg(t,1.4,2.2))*.9;
+ // which areas are active
+ const act=[0,0,0,0];let thinkOn=false;
+ if(ot>0){if(!hard){act[0]=Math.exp(-Math.pow((ot-.5)/.25,2))}else{for(let i=0;i<4;i++){const s=.6+i*1.5;act[i]=seg(ot,s,s+.4)*(1-.65*seg(ot,s+1.4,s+1.9));if(ot>6.8)act[i]=Math.max(act[i],seg(ot,6.8,7.2)*(1-seg(ot,8,8.6)))}thinkOn=ot>.4&&ot<7.4}}
+ {const aa=B.pg.attributes.a;for(let i=0;i<B.N;i++){let v=t<4.6?1:.3;for(let r=0;r<4;r++)if(act[r]>0)v+=act[r]*X.near[r][i]*1.7;aa.setX(i,Math.min(1.7,v))}aa.needsUpdate=true}
+ brainDig.uniforms.op.value=intro*(e.add?.55:.95);X.bmat.opacity=seg(t,3.8,5)*(e.add?.18:.4)*(thinkOn?.85+.15*Math.sin(now*6):1);
+ X.glow.material.opacity=seg(t,3.5,5)*(e.add?.1:.05)*(1+Math.max(...act)*1.6);
+ // pulses between areas while thinking
+ if(hard&&ot>.6&&ot<6.6&&Math.random()<.4){const i=Math.min(3,Math.floor((ot-.6)/1.5));const a=RW(X.rg[Math.max(0,i-1)]),b=RW(X.rg[i]);const m=a.clone().lerp(b,.5).add(a.clone().lerp(b,.5).sub(BC).multiplyScalar(.35));X.pulse.list.push({a,b,m,t0:now,d:.7})}
+ {const pa=X.pulse.g.attributes.position;X.pulse.list=X.pulse.list.filter(q=>now<q.t0+q.d);let j=0;for(const q of X.pulse.list){if(j>=X.pulse.N)break;const u=(now-q.t0)/q.d;const p=q.a.clone().multiplyScalar((1-u)*(1-u)).add(q.m.clone().multiplyScalar(2*u*(1-u))).add(q.b.clone().multiplyScalar(u*u));pa.setXYZ(j++,p.x,p.y,p.z)}for(let i=j;i<X.pulse.N;i++)pa.setXYZ(i,0,-99,0);pa.needsUpdate=true;X.pulse.m.opacity=1}
+ // steps on the right, linked to their brain areas
+ X.steps.forEach((s,i)=>{const a=hard?seg(ot,.6+i*1.5,1.1+i*1.5):0;s.l.material.opacity=a;const p=RW(X.rg[i]);const pa=s.ln.geometry.attributes.position;pa.setXYZ(0,p.x,p.y,p.z);pa.setXYZ(1,s.x,s.y,0);pa.needsUpdate=true;s.ln.material.opacity=a*.55});
+ const qd=Q[OPT];if(X.q.shown!==OPT){X.q.shown=OPT;drawCard(X.q,'QUESTION',qd.q,999,44)}setCard(X.q,seg(ot,0,.4),e);
+ const ansAt=hard?7.4:.9;const secs=hard?Math.min(qd.time,Math.max(0,(ot-.4)*(qd.time/7))):qd.time;
+ setLab(X.timer,hard&&ot<ansAt?'thinking… '+Math.floor(secs)+' s':'thought for '+qd.time+' s');X.timer.material.opacity=hard?seg(ot,.4,.8):seg(ot,.7,1);X.timer.material.color.set(hard?e.hot:e.acc);
+ const A=X.ans;const n=ot<ansAt?0:Math.min(qd.a.length,Math.floor((ot-ansAt)*45));if(n!==A.shown||A.key!==OPT+''){A.key=OPT+'';A.shown=n;drawCard(A,hard?'ANSWER · AFTER THINKING':'ANSWER · INSTANT',qd.a,n,40)}setCard(A,seg(ot,ansAt-.2,ansAt+.2),e,hard?'hot':'acc');
+ $('word').style.opacity=t>2?1:0;if(t>4.5)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

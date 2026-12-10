@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Skeleton = Algorithm and Mathematics — Live Concept</title>
+<!-- Robot model: Unitree G1 from MuJoCo Menagerie (google-deepmind), Copyright (c) 2016-2023 HangZhou YuShu TECHNOLOGY CO.,LTD. (Unitree Robotics), BSD 3-Clause License; logo removed. 3D skeleton model: Sugarizer HumanBody activity (github.com/llaske/sugarizer), Apache License 2.0. Android model: three.js examples (Xbot). -->
+<style>
+/* VOICE: an x-ray of the machine, calm and precise
+   IDEA: under the chrome skin the android is made of numbers; its skeleton is mathematics
+   PICTURE: 3D android whose body becomes a living cloud of digits, a glowing skeleton inside, and a matrix multiplication beside it
+   COLOUR and TYPE: three switchable environments; Georgia for the word, mono for numbers
+   LAYOUT: android centre-right, word bottom-left, matrix panel right */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75}
+.mx{position:fixed;left:6vw;bottom:8vh;z-index:4;font:500 clamp(13px,1.05vw,17px)/1 ui-monospace,Menlo,monospace;opacity:0;transition:opacity 1.2s;pointer-events:none}
+.mx .row{display:flex;align-items:center;gap:14px}
+.mx table{border-collapse:separate;border-spacing:4px}
+.mx td{width:2.6em;height:2em;text-align:center;border-radius:6px;transition:background .25s,color .25s}
+.mx .op{font-size:1.6em;opacity:.6}
+.mx .cap{font:italic 400 clamp(13px,1.05vw,16px)/1.4 Georgia,serif;margin-top:16px;opacity:.75;max-width:26ch}
+
+.m4{position:fixed;z-index:4;pointer-events:none;opacity:0;transition:opacity .8s;font:500 12.5px/1.4 ui-monospace,Menlo,monospace;white-space:pre;padding:4px 8px;border-left:1px solid currentColor;border-right:1px solid currentColor;border-radius:3px}
+.eq{position:fixed;z-index:4;pointer-events:none;opacity:0;transition:opacity .8s;white-space:nowrap;display:flex;flex-direction:column;gap:2px}
+.eq b{font:500 clamp(13px,1.05vw,17px) ui-monospace,Menlo,monospace}
+.eq i{font:italic 400 12px Georgia,serif;opacity:.65}
+.eq.l{transform:translate(-100%,-50%);text-align:right;padding-right:14px;border-right:1px solid currentColor}
+.eq.r{transform:translate(0,-50%);padding-left:14px;border-left:1px solid currentColor}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+@media(max-width:900px){.mx{display:none}}
+#bar2{display:none!important}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="An android revealed as a body of numbers with a skeleton of mathematics"></canvas>
+<div class="bar" id="bar"></div><div class="bar" id="bar2" style="top:70px"></div>
+<div class="word" id="word"><div class="eb">Skeleton</div><div class="w">ALGORITHM<br>&amp; MATHEMATICS</div><div class="l">the invisible rules every movement follows</div></div>
+<div class="mx" id="mx"><div class="row"><table id="mW"></table><span class="op">×</span><table id="mX"></table><span class="op">=</span><table id="mY"></table></div><div class="cap">Every thought and every movement of an AI is this, repeated billions of times: matrix multiplication.</div></div>
+<div id="mcap" style="position:fixed;right:6vw;bottom:9vh;z-index:4;max-width:30ch;font:italic 400 clamp(14px,1.2vw,19px)/1.45 Georgia,serif;opacity:0;transition:opacity 1s;pointer-events:none">Under the skin, every robot runs on mathematics: each joint is a 4×4 matrix, each movement a chain of matrix multiplications.</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js';
+{
+const ENV={
+ night:{n:'Night',core:'#6366F1',bg:'#05070D',body:0xD9DEE7,metal:1,rough:.18,joint:0x1F2937,dig:'#A5B4FC',bone:'#F5C97A',ink:'#E2E8F0',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',hemi:[0x8090ff,0x05070d,.6],key:70,cell:'#111827',cellOn:'#6366F1',cellInk:'#C7D2FE',add:true},
+ studio:{n:'White studio',core:'#4F46E5',bg:'#F3F4F6',body:0xFAFAFA,metal:0,rough:.25,joint:0x9CA3AF,dig:'#4338CA',bone:'#B45309',ink:'#111827',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',hemi:[0xffffff,0xd1d5db,1.6],key:40,cell:'#FFFFFF',cellOn:'#4F46E5',cellInk:'#1F2937',add:false},
+ leo:{n:"Leonardo's light",core:'#D69E2E',bg:'#EEE3CC',body:0xD8B26E,metal:1,rough:.3,joint:0x6B4A2A,dig:'#6B4A2A',bone:'#B7791F',ink:'#3B2A1A',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',hemi:[0xfff1d6,0x8b6b4a,1.4],key:55,cell:'#F7F0E1',cellOn:'#8B5E34',cellInk:'#3B2A1A',add:false}};
+let envKey='night';
+const cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));R.outputColorSpace=THREE.SRGBColorSpace;R.toneMapping=THREE.ACESFilmicToneMapping;R.shadowMap.enabled=true;R.localClippingEnabled=true;
+const S=new THREE.Scene();const pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(new RoomEnvironment(),.04).texture;
+const cam=new THREE.PerspectiveCamera(24,1,.1,100);
+const hemi=new THREE.HemisphereLight();S.add(hemi);
+const key=new THREE.SpotLight(0xffffff,60,14,Math.PI/8,.5,1.2);key.position.set(1.4,5,4);key.target.position.set(0,1,0);key.castShadow=true;S.add(key,key.target);
+const rim=new THREE.DirectionalLight(0x6366f1,2.4);rim.position.set(-3,2,-3);S.add(rim);
+const ground=new THREE.Mesh(new THREE.CircleGeometry(6,64),new THREE.ShadowMaterial({opacity:.25}));ground.rotation.x=-Math.PI/2;ground.receiveShadow=true;S.add(ground);
+// digit atlas
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const digitMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:atlas()},time:{value:0},color:{value:new THREE.Color()},size:{value:.024},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=size*(900./-mv.z);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});
+let droid=null,mixer=null,skins=[],sample=[],dg=null,dpts=null,boneLines=null,boneMat=null,jointPts=null,bodyMats=[],jointMats=[],bonesList=[];
+const loader=new GLTFLoader();
+fetch('Xbot.txt').then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',onLoad,e=>fail(e))}).catch(fail);
+function fail(e){document.getElementById('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)}
+let skel=null,skelMat=null,skelPts=null,wireMat=null;let MATS=[];let robDigitMat=null,robPts=null;const HUM=[],ROB=[];let robG=null;const metalM=new THREE.MeshStandardMaterial({color:0xC9CED6,metalness:.95,roughness:.28,transparent:true,opacity:0}),darkM=new THREE.MeshStandardMaterial({color:0x2A2F3A,metalness:.7,roughness:.35,transparent:true,opacity:0}),glowM=new THREE.MeshBasicMaterial({color:0x818CF8,transparent:true,opacity:0});
+const EQ=[
+ {t:'softmax(QKᵀ/√d) · V',n:'attention',at:[.13,.93,.05],side:1},
+ {t:'y = W·x + b',n:'neuron',at:[-.14,.74,.05],side:-1},
+ {t:'∂L / ∂w',n:'learning',at:[.03,.6,-.02],side:1},
+ {t:'P(y | x)',n:'probability',at:[-.1,.5,.03],side:-1},
+ {t:'σ(x) = 1 / (1 + e⁻ˣ)',n:'activation',at:[.27,.46,0],side:1},
+ {t:'φ = 1.618',n:'proportion',at:[.08,.33,.03],side:1},
+ {t:'‖v‖ = √(x² + y² + z²)',n:'vector',at:[.06,.12,.03],side:1}];
+const eqDiv=EQ.map(e=>{const d=document.createElement('div');d.className='eq';d.innerHTML=`<b></b><i></i>`;d.querySelector('b').textContent=e.t;d.querySelector('i').textContent=e.n;document.body.appendChild(d);return d});
+function loadSkel(){fetch('Skeleton.txt').then(r=>r.text()).then(t=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',g=>{skel=g.scene;skel.updateMatrixWorld(true);const bb=new THREE.Box3().setFromObject(skel);const sz=bb.getSize(new THREE.Vector3()),c=bb.getCenter(new THREE.Vector3());const k=1.72/sz.y;skel.scale.multiplyScalar(k);skel.position.set(-c.x*k,-bb.min.y*k+.03,-c.z*k+.01);
+ skelMat=new THREE.MeshPhysicalMaterial({color:0xF5EBDD,roughness:.45,metalness:0,clearcoat:.4,emissive:0xF5C97A,emissiveIntensity:.0,transparent:true,opacity:0});
+ const pp=[];skel.updateMatrixWorld(true);const v=new THREE.Vector3();let tot=0;skel.traverse(m=>{if(m.isMesh)tot+=m.geometry.attributes.position.count});
+ wireMat=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,opacity:0,depthWrite:false});const wires=[];
+ skel.traverse(m=>{if(m.isMesh){m.material=skelMat;m.castShadow=true;const w=new THREE.Mesh(m.geometry,wireMat);w.renderOrder=6;wires.push([m,w]);const pa=m.geometry.attributes.position;const step=Math.max(1,Math.floor(tot/14000));for(let i=0;i<pa.count;i+=step){v.fromBufferAttribute(pa,i).applyMatrix4(m.matrixWorld);pp.push(v.x,v.y,v.z)}}});
+ wires.forEach(([m,w])=>{m.material=skelMat.clone();w.material=wireMat.clone();m.add(w);m.userData.w=w;HUM.push(m)});
+ const sbb=new THREE.Box3().setFromObject(skel);const hh=sbb.max.y-sbb.min.y;HUM.forEach(m=>{const c=new THREE.Box3().setFromObject(m).getCenter(new THREE.Vector3());const fy=(c.y-sbb.min.y)/hh,ax=Math.abs(c.x)/hh;m.userData.reg=fy>.86?'skull':(ax>.1&&fy>.34)?(fy<.5?'hands':'arms'):fy>.64?'chest':fy>.5?'pelvis':fy<.06?'feet':'legs'});
+ buildRobot();
+ // anchor points for equations, from the skeleton's own bounds
+ const sb=new THREE.Box3().setFromObject(skel);const H=sb.max.y-sb.min.y,y0=sb.min.y;const P=(fx,fy,fz=0)=>new THREE.Vector3(fx,y0+fy*H,fz);
+ EQ.forEach(e=>e.p=P(...e.at));
+ S.add(skel);const g2=new THREE.BufferGeometry();g2.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));g2.setAttribute('seed',new THREE.Float32BufferAttribute(Float32Array.from({length:pp.length/3},()=>Math.random()),1));
+ skelPts=new THREE.Points(g2,digitMat);skelPts.frustumCulled=false;skelPts.renderOrder=7;S.add(skelPts);prepRobot();applyEnv()},fail)}).catch(fail)}
+
+
+const setOp=(r,o)=>r.traverse(c=>{if(c.material){c.material.opacity=o*(c.userData.base||1)*(ENV[envKey].add?1:1.2);c.material.transparent=true}});
+const clipR=new THREE.Plane(new THREE.Vector3(0,1,0),0),clipH=new THREE.Plane(new THREE.Vector3(0,-1,0),0);let robTargets=null,humStart=null,scanRing=null;
+function prepTransitions(){const c=new THREE.Vector3(0,1,0);
+ ROB.forEach(r=>{r.traverse(c=>{if(c.material){c.material.clippingPlanes=[clipR];c.material.needsUpdate=true}});r.userData.p0=r.position.clone();r.userData.q0=r.quaternion.clone();const dir=new THREE.Vector3().subVectors(r.position,c);dir.y*=.4;if(dir.length()<.05)dir.set(Math.random()-.5,0,1);dir.normalize();r.userData.fly=dir.multiplyScalar(1.4+Math.random()*1.2).add(new THREE.Vector3(0,(Math.random()-.3)*.8,(Math.random())*.8));r.userData.spin=new THREE.Euler(Math.random()*4,Math.random()*4,Math.random()*4);r.userData.d=Math.random()});
+ HUM.forEach(h=>{h.material.clippingPlanes=[clipH];h.userData.w.material.clippingPlanes=[clipH];h.material.needsUpdate=true;h.userData.w.material.needsUpdate=true});
+ // particle targets on robot surfaces
+ const n=skelPts.geometry.attributes.position.count;const vs=[];const rp=robPts.geometry.attributes.position;for(let i=0;i<rp.count;i++)vs.push(new THREE.Vector3(rp.getX(i),rp.getY(i),rp.getZ(i)));
+ robTargets=new Float32Array(n*3);for(let i=0;i<n;i++){const p=vs[Math.floor(Math.random()*vs.length)];robTargets.set([p.x,p.y,p.z],i*3)}
+ humStart=Float32Array.from(skelPts.geometry.attributes.position.array);
+ scanRing=new THREE.Mesh(new THREE.RingGeometry(.0,.55,64),new THREE.MeshBasicMaterial({color:0x818CF8,transparent:true,opacity:0,side:THREE.DoubleSide,depthWrite:false,blending:THREE.AdditiveBlending}));scanRing.rotation.x=-Math.PI/2;S.add(scanRing)}
+const ORDER={skull:0,chest:1,arms:2,hands:3,pelvis:4,legs:5,feet:6};
+function buildRobot(){robG=new THREE.Group();S.add(robG);
+ const v=new THREE.Vector3(),pp=[];droid.updateMatrixWorld(true);droid.traverse(m=>{if(m.isSkinnedMesh)m.skeleton.update()});
+ droid.traverse(m=>{if(!m.isSkinnedMesh||m.userData.isWire)return;const w=new THREE.SkinnedMesh(m.geometry,new THREE.MeshBasicMaterial({wireframe:true,transparent:true,opacity:0,color:0xA5B4FC,depthWrite:false}));w.bind(m.skeleton,m.bindMatrix);w.position.copy(m.position);w.quaternion.copy(m.quaternion);w.scale.copy(m.scale);w.frustumCulled=false;w.userData.isWire=true;w.userData.reg=/Joints/i.test(m.name)?'arms':'chest';w.userData.base=/Joints/i.test(m.name)?.16:.1;m.parent.add(w);ROB.push(w);
+  const n=m.geometry.attributes.position.count,step=Math.max(1,Math.floor(n/1800));for(let i=0;i<n;i+=step){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);pp.push(v.x,v.y,v.z)}});
+ const g3=new THREE.BufferGeometry();g3.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));g3.setAttribute('seed',new THREE.Float32BufferAttribute(Float32Array.from({length:pp.length/3},()=>Math.random()),1));
+ robDigitMat=digitMat.clone();robDigitMat.uniforms.map.value=digitMat.uniforms.map.value;robDigitMat.uniforms.color.value=digitMat.uniforms.color.value;robPts=new THREE.Points(g3,robDigitMat);robPts.frustumCulled=false;robPts.renderOrder=7;S.add(robPts);
+ MATS=[];prepRobot()}
+const RMETAL=new THREE.MeshPhysicalMaterial({color:0xD9DEE7,metalness:.85,roughness:.28,clearcoat:.6,transparent:true,opacity:0}),RDARK=new THREE.MeshPhysicalMaterial({color:0x22262E,metalness:.6,roughness:.4,transparent:true,opacity:0});
+function prepRobot(){if(skelPts&&robG&&!robTargets){prepTransitions();applyEnv()}}
+
+function onLoad(g){document.getElementById('ld').remove();droid=g.scene;droid.updateMatrixWorld(true);
+ const bb=new THREE.Box3();droid.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();bb.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld))}});
+ const s=1.8/(bb.max.y-bb.min.y);droid.scale.multiplyScalar(s);droid.position.y=-bb.min.y*s;
+ droid.traverse(m=>{if(m.isMesh){m.castShadow=true;m.frustumCulled=false;const j=/Joints/i.test(m.material.name);m.material=new THREE.MeshPhysicalMaterial({clearcoat:j?0:1,clearcoatRoughness:.15,transparent:true});(j?jointMats:bodyMats).push(m.material);if(m.isSkinnedMesh)skins.push(m)}});
+ S.add(droid);mixer=new THREE.AnimationMixer(droid);mixer.clipAction(g.animations.find(c=>c.name==='idle')).play();mixer.update(0);mixer.timeScale=0;loadSkel();
+ // sample vertices for the digit body
+ const N=0;skins.forEach(m=>{const j=/Joints/i.test(m.name+(m.material.name||''))||jointMats.includes(m.material);const cnt=m.geometry.attributes.position.count;const take=Math.round(N*(j?.12:.88));for(let k=0;k<take;k++)sample.push([m,Math.floor(Math.random()*cnt)])});
+ dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.BufferAttribute(new Float32Array(sample.length*3),3));dg.setAttribute('seed',new THREE.BufferAttribute(Float32Array.from(sample.map(()=>Math.random())),1));
+ dpts=new THREE.Points(dg,digitMat);dpts.frustumCulled=false;S.add(dpts);
+ // skeleton from the rig (no fingers)
+ droid.traverse(b=>{if(b.isBone&&b.parent&&b.parent.isBone&&!/Thumb|Index|Middle|Ring|Pinky|End|Toe_End|HeadTop/.test(b.name))bonesList.push(b)});
+ boneMat=new THREE.LineBasicMaterial({transparent:true,opacity:0,depthTest:false});boneLines=new THREE.LineSegments(new THREE.BufferGeometry(),boneMat);boneLines.renderOrder=5;boneLines.frustumCulled=false;S.add(boneLines);
+ jointPts=new THREE.Points(new THREE.BufferGeometry(),new THREE.PointsMaterial({size:.03,transparent:true,opacity:0,depthTest:false}));jointPts.renderOrder=6;jointPts.frustumCulled=false;S.add(jointPts);
+ applyEnv();restart()}
+const bar=document.getElementById('bar');
+let MODE='particles';const bar2=document.getElementById('bar2');
+[['scan','Scan'],['particles','Particles']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.m=k;b.onclick=()=>{MODE=k;paintBar2();restart(11)};bar2.appendChild(b)});
+function paintBar2(){const e=ENV[envKey];bar2.style.background=e.ui;[...bar2.children].forEach(b=>{const on=b.dataset.m===MODE;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk})}
+Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv();restart()};bar.appendChild(b)});{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);hemi.color.set(e.hemi[0]);hemi.groundColor.set(e.hemi[1]);hemi.intensity=e.hemi[2];key.intensity=e.key;rim.color.set(envKey==='leo'?0xF6AD55:0x6366F1);ground.material.opacity=envKey==='night'?.5:.22;
+ bodyMats.forEach(m=>{m.color.set(e.body);m.metalness=e.metal;m.roughness=e.rough});jointMats.forEach(m=>{m.color.set(e.joint);m.metalness=.5;m.roughness=.4});
+ digitMat.uniforms.color.value.set(e.dig);digitMat.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending;if(boneMat){boneMat.color.set(e.bone);jointPts.material.color.set(e.bone)}if(wireMat)wireMat.color.set(e.dig);glowM.color.set(e.dig);ROB.forEach(r=>{if(!r.material)return;r.material.color.set(e.dig);r.material.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending});if(robDigitMat)robDigitMat.blending=digitMat.blending;if(skelMat){skelMat.color.set(envKey==='leo'?0xE9D8B8:envKey==='studio'?0xF8F4EC:0xF5EBDD);skelMat.emissive.set(envKey==='studio'?0x6366F1:envKey==='leo'?0xB7791F:0xF5C97A)}
+ document.getElementById('word').style.color=e.ink;document.getElementById('mx').style.color=e.ink;
+ bar.style.background=e.ui;if(typeof paintBar2==='function')paintBar2();[...bar.children].forEach((b,i)=>{const on=Object.keys(ENV)[i]===envKey;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk});drawMx(-1)}
+// matrix multiplication panel
+const W=[[.8,-.2,.5],[.1,.9,-.4],[-.6,.3,.7]],X=[.6,.2,.9];const Y=W.map(r=>r.reduce((a,v,i)=>a+v*X[i],0));
+function cell(v,on,show=true){const e=ENV[envKey];return `<td style="background:${on?e.cellOn:e.cell};color:${on?'#fff':e.cellInk};border:1px solid ${e.cellOn}33">${show?v.toFixed(2):''}</td>`}
+function drawMx(r){document.getElementById('mW').innerHTML=W.map((row,i)=>`<tr>${row.map(v=>cell(v,i===r)).join('')}</tr>`).join('');document.getElementById('mX').innerHTML=X.map(v=>`<tr>${cell(v,r>=0)}</tr>`).join('');document.getElementById('mY').innerHTML=Y.map((v,i)=>`<tr>${cell(v,i===r,r<0?true:i<=r)}</tr>`).join('')}
+let T0=0;function restart(skip=0){T0=performance.now()/1000-skip;MATS.forEach(M=>M.d.style.opacity=0);if(typeof eqDiv!=='undefined')eqDiv.forEach(d=>d.style.opacity=0);document.getElementById('word').style.opacity=0;document.getElementById('mx').style.opacity=0}
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a));
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.04,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+const clock=new THREE.Clock(),v=new THREE.Vector3(),v2=new THREE.Vector3();let mxStep=-1,mxT=0;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;
+ const orb=Math.sin(now*.15)*.4,dist=6.6-seg(t,1,6)*1.2;cam.position.set(Math.sin(orb)*dist,1.25,Math.cos(orb)*dist);cam.lookAt(0,1.02,0);
+ if(mixer)mixer.update(dt);if(droid){const br=1+Math.sin(now*1.3)*.004;droid.scale.y=droid.scale.x*br;if(skel)skel.scale.y=skel.scale.x*br;}
+ if(droid){const x=seg(t,1.6,4.2);
+  const rv=t<12?0:MODE==='scan'?seg(t,12,17.5):seg(t,15.8,17.4);bodyMats.forEach(m=>{m.opacity=(1-x*.9)*(1-rv);m.depthWrite=x<.5});jointMats.forEach(m=>{m.opacity=(1-x*.9)*(1-rv);m.depthWrite=x<.5});
+  digitMat.uniforms.time.value=now;
+  if(skel){const m=seg(t,5,7.2);skelMat.opacity=seg(t,2.6,4.2)*(1-m*.92);skelMat.depthWrite=skelMat.opacity>.95;skelMat.emissiveIntensity=(ENV[envKey].add?.35:.08)*seg(t,3,5);
+   if(!robTargets)return void R.render(S,cam);
+   const wo=(ENV[envKey].add?.32:.42)*(1+.12*Math.sin(now*2.2));const core=ENV[envKey].core||'#6366F1';
+   const humBase=h=>{h.material.emissiveIntensity=skelMat.emissiveIntensity;h.visible=true};
+   let digitFade=1;
+   if(MODE==='scan'){const k=seg(t,12,17.5);const py=1.95-k*2.05;clipR.constant=-py;clipH.constant=py;
+    HUM.forEach(h=>{humBase(h);h.material.opacity=skelMat.opacity;h.material.depthWrite=h.material.opacity>.95;h.userData.w.material.opacity=m*wo});
+    ROB.forEach(r=>{r.visible=t>12;setOp(r,1)});
+    scanRing.position.y=py;scanRing.material.color.set(core);scanRing.material.opacity=t>12&&k<.999?.35:0;digitFade=1-k;
+    const pa=skelPts.geometry.attributes.position;if(pa.array[1]!==humStart[1]){pa.array.set(humStart);pa.needsUpdate=true}}
+   else{clipR.constant=50;clipH.constant=50;scanRing.material.opacity=0;}
+   if(MODE==='particles'){const burst=seg(t,12,13.4),fly=seg(t,13.2,16.2),solid=seg(t,15.8,17.4);
+    HUM.forEach(h=>{humBase(h);h.material.opacity=skelMat.opacity*(1-burst);h.material.depthWrite=false;h.userData.w.material.opacity=m*wo*(1-burst)});
+    const pa=skelPts.geometry.attributes.position;const A=pa.array;for(let i=0;i<A.length;i+=3){const s1=(i*.618)%1;const ex=Math.sin(i)*.25*burst*(1-fly),ey=Math.cos(i*1.3)*.25*burst*(1-fly),ez=Math.sin(i*.7)*.25*burst*(1-fly);const f=Math.min(1,Math.max(0,fly*1.3-s1*.3));A[i]=humStart[i]+(robTargets[i]-humStart[i])*f+ex;A[i+1]=humStart[i+1]+(robTargets[i+1]-humStart[i+1])*f+ey;A[i+2]=humStart[i+2]+(robTargets[i+2]-humStart[i+2])*f+ez}pa.needsUpdate=true;
+    ROB.forEach(r=>{r.visible=solid>0;setOp(r,solid)});
+    digitFade=t<12?1:(1-solid*.85)*1.6}
+   if(MODE==='assembly'){const melt=seg(t,12,13.6);
+    HUM.forEach(h=>{humBase(h);h.material.opacity=skelMat.opacity*(1-melt);h.material.depthWrite=false;h.userData.w.material.opacity=m*wo*(1-melt)});
+    ROB.forEach(r=>{const st=13.2+r.userData.d*2.6;const k=seg(t,st,st+1.1);r.visible=t>st;setOp(r,Math.min(1,k*2));
+     r.position.copy(r.userData.p0).addScaledVector(r.userData.fly,1-k);const q=new THREE.Quaternion().setFromEuler(new THREE.Euler(r.userData.spin.x*(1-k),r.userData.spin.y*(1-k),r.userData.spin.z*(1-k)));r.quaternion.copy(r.userData.q0).premultiply(q);
+     });
+    const pa=skelPts.geometry.attributes.position;if(pa.array[1]!==humStart[1]){pa.array.set(humStart);pa.needsUpdate=true}digitFade=1-melt}
+   digitMat.uniforms.op.value=seg(t,5.4,7.4)*Math.min(1,Math.max(0,digitFade));
+   if(robDigitMat){robDigitMat.uniforms.time.value=now;robDigitMat.uniforms.op.value=MODE==='scan'?seg(t,12,17.5):MODE==='particles'?seg(t,15.8,17.4):seg(t,14,16.5)}
+   
+   const doneT=MODE==='scan'?17.5:MODE==='particles'?17.4:17;const mc=document.getElementById('mcap');mc.style.opacity=t>doneT+.8?.85:0;mc.style.color=ENV[envKey].ink;MATS.forEach((M,i)=>{const on=t>doneT+.3+i*.35;const p=M.b.getWorldPosition(new THREE.Vector3());const q=p.clone().project(cam);const x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;const qq=M.b.getWorldQuaternion(new THREE.Quaternion());const mm=new THREE.Matrix4().compose(p,qq,new THREE.Vector3(1,1,1));const e=mm.elements;const r=k=>[e[k],e[k+4],e[k+8],e[k+12]].map(v=>(v>=0?' ':'')+v.toFixed(2)).join(' ');M.d.textContent=[0,1,2,3].map(r).join('\n');const left=i!==1;M.d.style.left=(left?x-235:x+34)+'px';M.d.style.top=(y-30)+'px';M.d.style.opacity=on?.9:0;M.d.style.color=ENV[envKey].ink})
+   EQ.forEach((e,i)=>{const d=eqDiv[i];const on=t>7.6+i*.45&&t<(MODE==='scan'?17.5:MODE==='particles'?17.4:17);const q=e.p.clone().project(cam);const x=(q.x+1)/2*innerWidth,y=(1-q.y)/2*innerHeight;const off=e.side>0?90:-90;d.style.left=(x+off)+'px';d.style.top=y+'px';d.className='eq '+(e.side>0?'r':'l');d.style.opacity=on?1:0;d.style.color=ENV[envKey].ink})}
+  const pa=dg.attributes.position;droid.updateMatrixWorld(true);for(let i=0;i<sample.length;i++){const [m,idx]=sample[i];m.getVertexPosition(idx,v);v.applyMatrix4(m.matrixWorld);pa.setXYZ(i,v.x,v.y,v.z)}pa.needsUpdate=true;
+  const lp=[],jp=[];bonesList.forEach(b=>{b.getWorldPosition(v);b.parent.getWorldPosition(v2);lp.push(v.x,v.y,v.z,v2.x,v2.y,v2.z);jp.push(v.x,v.y,v.z)});
+  boneLines.geometry.setAttribute('position',new THREE.Float32BufferAttribute(lp,3));jointPts.geometry.setAttribute('position',new THREE.Float32BufferAttribute(jp,3));
+  boneMat.opacity=0;jointPts.material.opacity=0;
+  if(t>6.6){document.getElementById('word').style.opacity=1}
+  if(t>10.5){document.getElementById('mx').style.opacity=1;mxT+=dt;if(mxT>.9){mxT=0;mxStep=(mxStep+1)%4;drawMx(mxStep<3?mxStep:-1)}}
+ }
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

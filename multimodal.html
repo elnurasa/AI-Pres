@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Multimodal AI — Live Concept</title>
+<!-- Android model: three.js examples (Xbot). -->
+<style>
+/* VOICE: the robot gets its senses
+   IDEA: back on the android's body. Eyes read a scanned CV, ears listen to an interview, hands draw a poster out of noise (diffusion). Each sense lights up on the body itself.
+   LAYOUT: android centre-right, word top-left, sense switch bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:26ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(440px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="The android's eyes read a CV, its ears hear an interview, its hand draws a poster out of noise"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Senses</div><div class="w">MULTIMODAL<br>AI</div><div class="l">it can see, hear, read and draw</div></div>
+<div class="mode" id="mode">
+ <div class="pill" id="opt"></div>
+ <div class="cap" id="cap"></div>
+</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',card:'#111827',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',glow:'#4F46E5',ink:'#111827',card:'#FFFFFF',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',card:'#F7F0E1',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night',EX=0;
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.02,100);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const bodyDig=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:atlas()},time:{value:0},color:{value:new THREE.Color()},size:{value:.01},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),12.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+const REG=[];const reg=(m,role,blend=true)=>{REG.push({m,role,blend});return m};
+const lineM=(role='dig')=>reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),role);
+const glowM=(role='hot')=>reg(new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0}),role);
+function label(t,h,font,role='ink',w=1024){const c=document.createElement('canvas');c.width=w;c.height=128;const m=reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0}),role,false);const o=new THREE.Mesh(new THREE.PlaneGeometry(h*w/128,h),m);o.userData={c,font,t:null,w};setLab(o,t);S.add(o);return o}
+function setLab(o,t){if(o.userData.t===t)return;o.userData.t=t;const {c,font,w}=o.userData;const x=c.getContext('2d');x.clearRect(0,0,w,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,w/2,66);o.material.map.needsUpdate=true}
+function frameRect(w,h,role='dig'){return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>new THREE.Vector3(a*w/2,b*h/2,0))),lineM(role))}
+const loader=new GLTFLoader();
+const parse=f=>fetch(f).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>new Promise((res,rej)=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',res,rej)}));
+const bone=(o,n)=>{let f=null;o.traverse(b=>{if(!f&&b.isBone&&b.name.replace(/^mixamorig:?/,'')===n)f=b});return f};
+let droid=null,wire=[],H={},READY=false;
+const SENSE={};
+parse('Xbot.txt').then(g=>{$('ld').remove();droid=g.scene;droid.updateMatrixWorld(true);const bb=new THREE.Box3();droid.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();bb.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld))}});
+ const s=1.8/(bb.max.y-bb.min.y);droid.scale.multiplyScalar(s);droid.position.y=-bb.min.y*s;S.add(droid);
+ const mx=new THREE.AnimationMixer(droid);mx.clipAction(g.animations.find(c=>c.name==='idle')).play();mx.update(0);
+ // raise the right forearm a little, as if holding a pen
+ droid.updateMatrixWorld(true);
+ const v=new THREE.Vector3(),pp=[];droid.traverse(m=>{if(!m.isSkinnedMesh)return;m.skeleton.update();m.material=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0});m.userData.base=/Joints/i.test(m.name)?.16:.09;m.frustumCulled=false;wire.push(m);
+  const n=m.geometry.attributes.position.count,st=Math.max(1,Math.floor(n/2200));for(let i=0;i<n;i+=st){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);pp.push(v.x,v.y,v.z)}});
+ const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));bg.setAttribute('seed',seedAttr(pp.length/3));const bp=new THREE.Points(bg,bodyDig);bp.frustumCulled=false;S.add(bp);
+ const hb=bone(droid,'Head').getWorldPosition(new THREE.Vector3()),ht=bone(droid,'HeadTop_End').getWorldPosition(new THREE.Vector3());const hc=hb.clone().lerp(ht,.5),hs=hb.distanceTo(ht);
+ H={c:hc,s:hs,eyeL:hc.clone().add(new THREE.Vector3(-.3*hs,-.02*hs,.62*hs)),eyeR:hc.clone().add(new THREE.Vector3(.3*hs,-.02*hs,.62*hs)),earL:hc.clone().add(new THREE.Vector3(-.68*hs,-.05*hs,0)),earR:hc.clone().add(new THREE.Vector3(.68*hs,-.05*hs,0)),mouth:hc.clone().add(new THREE.Vector3(0,-.42*hs,.55*hs)),
+  hand:bone(droid,'RightHand').getWorldPosition(new THREE.Vector3())};
+ build();applyEnv();restart();READY=true}).catch(e=>{$('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)});
+function card(w,h){const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const g=new THREE.Group();S.add(g);
+ const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'card',false));g.add(bg);const fr=frameRect(w,h,'hot');g.add(fr);
+ const tx=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,opacity:0}),'ink',false));tx.position.z=.002;g.add(tx);return {g,bg,fr,tx,cv,shown:-1}}
+function drawCard(C,head,text,n){const x=C.cv.getContext('2d');const W=C.cv.width,H2=C.cv.height;x.clearRect(0,0,W,H2);x.fillStyle='#fff';x.textBaseline='top';x.font='600 40px Inter,system-ui,sans-serif';x.globalAlpha=.6;x.fillText(head,50,44);x.globalAlpha=1;x.font='400 54px Georgia,serif';let y=120;text.slice(0,n).split('\n').forEach(l=>{x.fillText(l,50,y);y+=74});C.tx.material.map.needsUpdate=true}
+function cvTex(){const c=document.createElement('canvas');c.width=300;c.height=400;const x=c.getContext('2d');x.strokeStyle='#fff';x.fillStyle='#fff';x.lineWidth=4;x.strokeRect(6,6,288,388);x.strokeRect(30,30,70,80);x.font='600 40px Georgia,serif';x.fillText('CV',120,72);
+ x.globalAlpha=.75;[[120,92,140],[30,140,240],[30,165,200],[30,190,230],[30,240,150],[30,265,240],[30,290,210],[30,315,180],[30,355,240]].forEach(([a,b,w])=>x.fillRect(a,b,w,9));return new THREE.CanvasTexture(c)}
+function build(){const c=H.c,s=H.s;
+ // senses on the body
+ SENSE.eyes=[H.eyeL,H.eyeR].map(p=>{const g=new THREE.Sprite(glowM('hot'));g.scale.setScalar(.09);g.position.copy(p);S.add(g);return g});
+ SENSE.ears=[H.earL,H.earR].map(p=>{const g=new THREE.Sprite(glowM('hot'));g.scale.setScalar(.13);g.position.copy(p);S.add(g);return g});
+ SENSE.handG=new THREE.Sprite(glowM('hot'));SENSE.handG.scale.setScalar(.18);SENSE.handG.position.copy(H.hand);S.add(SENSE.handG);
+ SENSE.mouthG=new THREE.Sprite(glowM('acc'));SENSE.mouthG.scale.setScalar(.08);SENSE.mouthG.position.copy(H.mouth);S.add(SENSE.mouthG);
+ // 1. eyes: a scanned CV floats in front-left of the face
+ const cvm=reg(new THREE.MeshBasicMaterial({map:cvTex(),transparent:true,depthWrite:false,opacity:0}),'dig');SENSE.cv=new THREE.Mesh(new THREE.PlaneGeometry(.3,.4),cvm);SENSE.cv.position.copy(c).add(new THREE.Vector3(-.5,-.02,.45));SENSE.cv.lookAt(SENSE.cv.position.clone().add(new THREE.Vector3(.35,0,1)));S.add(SENSE.cv);
+ SENSE.cvFr=frameRect(.32,.42);SENSE.cvFr.position.copy(SENSE.cv.position);SENSE.cvFr.quaternion.copy(SENSE.cv.quaternion);S.add(SENSE.cvFr);
+ SENSE.scan=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(-.15,0,.002),new THREE.Vector3(.15,0,.002)]),lineM('hot'));SENSE.cv.add(SENSE.scan);
+ const bl=[];for(let k=0;k<4;k++)bl.push(new THREE.Vector3(),new THREE.Vector3());SENSE.beams=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(bl),lineM('hot'));SENSE.beams.frustumCulled=false;S.add(SENSE.beams);
+ // 2. ears: a recording plays to the left of the head, sound rings travel into the ear
+ const N=70;SENSE.wave=new THREE.Line(new THREE.BufferGeometry().setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3)),lineM('dig'));SENSE.wave.frustumCulled=false;SENSE.waveN=N;S.add(SENSE.wave);SENSE.waveC=c.clone().add(new THREE.Vector3(-.75,0,.1));
+ SENSE.rings=[0,1,2,3].map(()=>{const m=new THREE.Mesh(new THREE.TorusGeometry(.06,.004,6,40),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'hot'));m.rotation.y=Math.PI/2;S.add(m);return m});
+ SENSE.recLab=label('interview recording',.075,'italic 70px Georgia,serif','ink');SENSE.recLab.position.copy(SENSE.waveC).add(new THREE.Vector3(0,-.13,0));
+ // 3. hand: a canvas board where a poster appears out of noise
+ const W=300,Hh=380;const clean=document.createElement('canvas');clean.width=W;clean.height=Hh;const x=clean.getContext('2d');x.strokeStyle='#fff';x.fillStyle='#fff';x.lineWidth=6;x.strokeRect(8,8,W-16,Hh-16);
+ x.beginPath();x.arc(150,135,70,0,6.283);x.stroke();x.beginPath();x.arc(150,135,40,0,6.283);x.stroke();for(let i=0;i<12;i++){const a=i/12*6.283;x.beginPath();x.moveTo(150+Math.cos(a)*80,135+Math.sin(a)*80);x.lineTo(150+Math.cos(a)*100,135+Math.sin(a)*100);x.stroke()}
+ x.font='300 54px Georgia,serif';x.textAlign='center';x.fillText('Welcome',150,265);x.font='italic 28px Georgia,serif';x.fillText('to the team!',150,305);
+ const pc=document.createElement('canvas');pc.width=W;pc.height=Hh;const tex=new THREE.CanvasTexture(pc);const pm=reg(new THREE.MeshBasicMaterial({map:tex,transparent:true,depthWrite:false,opacity:0}),'acc');
+ SENSE.board=new THREE.Mesh(new THREE.PlaneGeometry(.42,.53),pm);SENSE.board.position.copy(H.hand).add(new THREE.Vector3(-.42,.22,.22));S.add(SENSE.board);SENSE.poster={pc,tex,cd:x.getImageData(0,0,W,Hh).data,W,H:Hh,last:-1};
+ SENSE.step=label('',.07,'500 70px ui-monospace,Menlo,monospace','hot');SENSE.step.position.copy(SENSE.board.position).add(new THREE.Vector3(0,-.33,0));
+ SENSE.req=label('"Draw a welcome poster for new hires"',.075,'italic 70px Georgia,serif','ink',1536);SENSE.req.position.copy(SENSE.board.position).add(new THREE.Vector3(0,.34,0));
+ SENSE.stroke=new THREE.Line(new THREE.BufferGeometry().setFromPoints([H.hand.clone(),SENSE.board.position.clone()]),lineM('hot'));S.add(SENSE.stroke);
+ // output: what the robot says (text card by the mouth)
+ SENSE.out=card(.95,.46);SENSE.out.g.position.copy(c).add(new THREE.Vector3(.72,-.22,.15));
+ SENSE.say=new THREE.Line(new THREE.BufferGeometry().setFromPoints([H.mouth.clone(),SENSE.out.g.position.clone().add(new THREE.Vector3(-.48,.1,0))]),lineM('acc'));S.add(SENSE.say);
+ // labels on the senses
+ SENSE.tag=label('',.07,'italic 80px Georgia,serif','hot');buildOrgans()}
+const ORG=[];
+function organ(targets,center,spread,wires){const N=targets.length;const st=targets.map(()=>center.clone().add(new THREE.Vector3((Math.random()-.5)*2,(Math.random()-.5)*2,(Math.random()-.5)*2).multiplyScalar(spread)));
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));g.setAttribute('seed',seedAttr(N));const m=bodyDig.clone();m.uniforms=THREE.UniformsUtils.clone(bodyDig.uniforms);m.uniforms.map.value=bodyDig.uniforms.map.value;m.uniforms.size.value=.0055;const p=new THREE.Points(g,m);p.frustumCulled=false;p.renderOrder=10;S.add(p);
+ return {targets,st,g,m,wires:wires||[],vis:0,formed:0}}
+function buildOrgans(){const hs=H.s;
+ // eyes: eyeball, iris ring, pupil
+ const eT=[],eW=[];[H.eyeL,H.eyeR].forEach(c=>{const r=.17*hs;for(let i=0;i<260;i++){const d=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize();eT.push(c.clone().addScaledVector(d,r))}
+  for(let i=0;i<90;i++){const a=i/90*6.283;eT.push(c.clone().add(new THREE.Vector3(Math.cos(a)*r*.58,Math.sin(a)*r*.58,r*.86)))}for(let i=0;i<50;i++){const a=Math.random()*6.283,q=Math.sqrt(Math.random())*r*.26;eT.push(c.clone().add(new THREE.Vector3(Math.cos(a)*q,Math.sin(a)*q,r*.98)))}
+  const w=new THREE.Mesh(new THREE.IcosahedronGeometry(r,2),reg(new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0}),'hot'));w.position.copy(c);S.add(w);eW.push(w);
+  const ir=new THREE.Mesh(new THREE.TorusGeometry(r*.58,r*.05,6,40),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'hot'));ir.position.copy(c).add(new THREE.Vector3(0,0,r*.86));S.add(ir);eW.push(ir)});
+ ORG[0]=organ(eT,H.eyeL.clone().lerp(H.eyeR,.5),.35,eW);
+ // ear: outer shell (C shape) and a spiral cochlea, on the side of the head
+ const aT=[],aW=[];const ec=H.earL.clone().add(new THREE.Vector3(-.03,0,0));const P=(a,b)=>ec.clone().add(new THREE.Vector3(0,b,a));
+ const shell=[],coch=[];for(let i=0;i<=60;i++){const th=-1.9+i/60*4.4;shell.push(P(Math.cos(th)*.2*hs,Math.sin(th)*.32*hs))}for(let i=0;i<=90;i++){const th=i/90*5*Math.PI;const r=.13*hs*(1-th/(5.6*Math.PI));coch.push(P(Math.cos(th)*r,Math.sin(th)*r))}
+ [shell,coch].forEach(cv=>{for(let i=0;i<cv.length-1;i++)for(let k=0;k<5;k++)aT.push(cv[i].clone().lerp(cv[i+1],Math.random()));const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(cv),reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'hot'));S.add(l);aW.push(l)});
+ ORG[1]=organ(aT,ec,.35,aW);
+ // hand: the hand's own vertices light up
+ const hT=[],v=new THREE.Vector3();wire.forEach(m=>{const n=m.geometry.attributes.position.count;for(let i=0;i<n;i+=2){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);if(v.distanceTo(H.hand)<.13)hT.push(v.clone())}});
+ while(hT.length>800)hT.splice(Math.floor(Math.random()*hT.length),1);ORG[2]=organ(hT,H.hand.clone(),.4,[])}
+function organUpd(O,act,ft,e,intro){const k=act?seg(ft,.6,2.3):1;const pa=O.g.attributes.position;if(act||O.k!==1){for(let i=0;i<O.targets.length;i++){const a=O.st[i],b=O.targets[i];pa.setXYZ(i,lerp(a.x,b.x,k),lerp(a.y,b.y,k),lerp(a.z,b.z,k))}pa.needsUpdate=true;O.k=k}
+ if(act&&ft>.6)O.formed=1;const tv=act?Math.min(1,seg(ft,.5,1)):O.formed?.22:0;O.vis=lerp(O.vis,tv,.08);O.m.uniforms.op.value=O.vis*intro;O.m.uniforms.color.value.set(e.hot);O.m.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ O.wires.forEach(w=>w.material.opacity=intro*O.vis*(act?seg(ft,1.8,2.6):1)*(w.geometry.type==='TorusGeometry'?.9:.35))}
+function drawPoster(noise){const P=SENSE.poster;const x=P.pc.getContext('2d');const d=x.createImageData(P.W,P.H);for(let i=0;i<P.W*P.H;i++){const a=P.cd[i*4+3]/255;const n=Math.random();const v=a*(1-noise)+(n<.5?n*2:0)*noise*.9;d.data[i*4]=d.data[i*4+1]=d.data[i*4+2]=255;d.data[i*4+3]=Math.min(255,v*255)}x.putImageData(d,0,0);P.tex.needsUpdate=true}
+const EXS=[{name:'Eyes · read a CV',head:'WHAT IT SEES',text:'Kamran Aliyev · Payroll Specialist\n6 years · SAP, Excel\nBest fit: Payroll Lead',cap:'Eyes: it can read a scanned document. It looks at the CV and turns the picture into structured text.'},
+ {name:'Ears · hear an interview',head:'WHAT IT HEARS',text:'Clear, confident communicator.\nGives concrete examples.\nWants to grow into a team lead.',cap:'Ears: it can listen. Give it an interview recording and it writes the summary.'},
+ {name:'Hands · draw a poster',cap:'Hands: it can create. It starts from pure noise and removes a little at every step until the picture appears. This is a diffusion model; image and video generators work this way.'}];
+let exT=0,autoEx=true;
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+function setEx(i){EX=i;exT=performance.now()/1000;if(SENSE.out)SENSE.out.shown=-1;if(SENSE.poster)SENSE.poster.last=-1}
+function paint(){const e=ENV[envKey];const o=$('opt');o.innerHTML='';EXS.forEach((x,i)=>{const b=document.createElement('button');b.textContent=x.name;b.onclick=()=>{autoEx=false;setEx(i);paint()};b.style.background=i===EX?e.uiOn:'transparent';b.style.color=i===EX?'#fff':e.uiInk;o.appendChild(b)});o.style.background=e.ui;$('cap').textContent=EXS[EX].cap}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ bodyDig.uniforms.color.value.set(e.dig);bodyDig.blending=b;wire.forEach(m=>{m.material.color.set(e.dig);m.material.blending=b});REG.forEach(({m,role,blend})=>{m.color.set(e[role]);m.blending=blend?b:THREE.NormalBlending;m.needsUpdate=true});
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0;
+function restart(){T0=performance.now()/1000;autoEx=true;setEx(0);exT=T0+2.2;paint();$('word').style.opacity=0;$('mode').classList.remove('on')}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+// ---------- loop ----------
+const clock=new THREE.Clock();const camT=new THREE.Vector3(),camP=new THREE.Vector3();let snap=true;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;bodyDig.uniforms.time.value=now;
+ if(!READY){R.render(S,cam);return}const e=ENV[envKey];
+ const intro=seg(t,.1,1.4);const ft=now-exT,et=ft-3.3;
+ // camera: whole body first, then the upper body, nudged toward the active sense
+ const p0=seg(t,.5,2.6);const focus=[H.c.clone().add(new THREE.Vector3(.08,-.12,0)),H.c.clone().add(new THREE.Vector3(0,-.12,0)),H.c.clone().lerp(H.hand,.6).add(new THREE.Vector3(-.2,0,0))][EX];
+ const tg=new THREE.Vector3(0,.95,0).lerp(focus,p0);const dist=lerp(7.2,EX===2?4.6:4.2,p0);const cp=tg.clone().add(new THREE.Vector3(.35,.08,dist));
+ // close-up on the organ while it forms
+ const em=H.eyeL.clone().lerp(H.eyeR,.5);const CL=[[em,em.clone().add(new THREE.Vector3(0,.02,.62))],[H.earL,H.earL.clone().add(new THREE.Vector3(-.62,.06,.3))],[H.hand.clone().add(new THREE.Vector3(0,-.07,0)),H.hand.clone().add(new THREE.Vector3(-.12,0,1.05))]][EX];
+ const ck=seg(ft,0,1)*(1-seg(ft,2.6,3.5));tg.lerp(CL[0],ck);cp.lerp(CL[1],ck);
+ if(snap){camT.copy(tg);camP.copy(cp);snap=false}else{camT.lerp(tg,1-Math.exp(-dt*3));camP.lerp(cp,1-Math.exp(-dt*3))}cam.position.copy(camP).add(new THREE.Vector3(Math.sin(now*.15)*.08*(1-ck),0,0));cam.lookAt(camT);
+ ORG.forEach((O,i)=>organUpd(O,i===EX&&ft>0,ft,e,intro));
+ // body
+ wire.forEach(m=>m.material.opacity=m.userData.base*intro*(e.add?1:1.4));bodyDig.uniforms.op.value=intro*.75;
+ const A=[EX===0,EX===1,EX===2];const on=k=>A[k]&&et>0;
+ // eyes
+ const ev=intro*(on(0)?1:.25);SENSE.eyes.forEach(g=>{g.material.opacity=ev*(e.add?1:.8)*(on(0)?.75+.25*Math.sin(now*6):1);g.material.color.set(on(0)?e.hot:e.acc)});
+ const cvv=intro*seg(et,0,.6)*(A[0]?1:0);SENSE.cv.material.opacity=cvv*(e.add?.9:.85);SENSE.cvFr.material.opacity=cvv*.6;SENSE.scan.position.y=.18-((now*.35)%1)*.36;SENSE.scan.material.opacity=cvv*(et<2.2?1:0);
+ {const bp=SENSE.beams.geometry.attributes.position;const corners=[[-.15,.2],[.15,.2],[-.15,-.2],[.15,-.2]].map(([a,b])=>SENSE.cv.localToWorld(new THREE.Vector3(a,b,0)));corners.forEach((q,k)=>{const eye=k%2?H.eyeL:H.eyeR;bp.setXYZ(k*2,eye.x,eye.y,eye.z);bp.setXYZ(k*2+1,q.x,q.y,q.z)});bp.needsUpdate=true;SENSE.beams.material.opacity=cvv*(et<2.4?.5:.12)}
+ // ears
+ const av=A[1]?intro*seg(et,0,.6):0;SENSE.ears.forEach((g,k)=>{g.material.opacity=intro*(on(1)?(k===0?.9:.5)*(.7+.3*Math.sin(now*8)):.18);g.material.color.set(on(1)?e.hot:e.acc)});
+ {const pa=SENSE.wave.geometry.attributes.position;const N=SENSE.waveN;for(let k=0;k<N;k++){const u=k/(N-1);const amp=.07*Math.sin(u*Math.PI)*(.5+.5*Math.sin(now*7+k*.9))*(.6+.4*Math.sin(k*1.7+now*3));pa.setXYZ(k,SENSE.waveC.x+(u-.5)*.36,SENSE.waveC.y+amp*Math.sin(k*2.3+now*12),SENSE.waveC.z)}pa.needsUpdate=true;SENSE.wave.material.opacity=av;SENSE.recLab.material.opacity=av*.85}
+ SENSE.rings.forEach((r,k)=>{const u=((now*.7+k/4)%1);r.position.copy(SENSE.waveC).lerp(H.earL,u).add(new THREE.Vector3(.12*(1-u),0,0));r.scale.setScalar(lerp(1.2,.5,u));r.material.opacity=av*(et<2.6?1:.35)*Math.sin(u*Math.PI)});
+ // hand + diffusion board
+ const hv=A[2]?intro*seg(et,0,.5):0;SENSE.handG.material.opacity=intro*(on(2)?.9*(.7+.3*Math.sin(now*6)):.15);SENSE.handG.material.color.set(on(2)?e.hot:e.acc);
+ const steps=30;const sN=A[2]?Math.max(0,Math.min(steps,Math.floor(seg(et,.8,5.2)*steps))):0;const noise=1-sN/steps;const q=Math.round(noise*30);if(A[2]&&q!==SENSE.poster.last){SENSE.poster.last=q;drawPoster(Math.pow(noise,.8))}
+ SENSE.board.material.opacity=hv*(e.add?.95:.85);setLab(SENSE.step,'step '+sN+' / '+steps);SENSE.step.material.opacity=hv;SENSE.req.material.opacity=hv*.9;SENSE.stroke.material.opacity=hv*(sN<steps?.5:.12);
+ // output text from the mouth (eyes and ears)
+ const X=EXS[EX];const showOut=X.text?seg(et,2.3,2.8):0;const mo=SENSE.out;if(X.text){const n=et<2.5?0:Math.min(X.text.length,Math.floor((et-2.5)*38));if(n!==mo.shown){mo.shown=n;drawCard(mo,X.head,X.text,n)}}
+ mo.bg.material.opacity=intro*showOut*(e.add?.85:.95);mo.fr.material.opacity=intro*showOut*.8;mo.tx.material.opacity=intro*showOut;SENSE.say.material.opacity=intro*showOut*.5;SENSE.mouthG.material.opacity=intro*showOut*(X.text&&mo.shown<X.text.length?.9:.3);
+ if(autoEx&&et>7){setEx((EX+1)%EXS.length);paint()}
+ $('word').style.opacity=t>1.5?1:0;if(t>3)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

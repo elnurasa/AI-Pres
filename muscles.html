@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Muscles = Business Processes — Live Concept</title>
+<!-- Android model: three.js examples (Xbot). -->
+<style>
+/* VOICE: processes are the muscles
+   IDEA: broken processes are sick muscles: knotted, thin, cramping fibres, a slumped body, problem tags. Healthy processes: aligned fibres with smooth contraction waves and a body that walks with energy.
+   LAYOUT: android centre with muscles, tags left and right, process-health bar above; word top-left, switch bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:26ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(440px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Broken processes make the android's muscles sick; healthy processes make it walk with energy"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Muscles</div><div class="w">BUSINESS<br>PROCESSES</div><div class="l">healthy processes, a healthy body</div></div>
+<div class="mode" id="mode">
+ <div class="pill" id="opt"></div>
+ <div class="cap" id="cap"></div>
+</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',ok:'#34D399',bad:'#F87171',card:'#111827',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',glow:'#4F46E5',ink:'#111827',ok:'#047857',bad:'#B91C1C',card:'#FFFFFF',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',ok:'#3F6B3A',bad:'#9B2C2C',card:'#F7F0E1',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.02,100);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const bodyDig=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:atlas()},time:{value:0},color:{value:new THREE.Color()},size:{value:.01},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),12.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+const REG=[];const reg=(m,role,blend=true)=>{REG.push({m,role,blend});return m};
+const lineM=(role='dig')=>reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),role);
+const glowM=(role='hot')=>reg(new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0}),role);
+function label(t,h,font,role='ink',w=1024){const c=document.createElement('canvas');c.width=w;c.height=128;const m=reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0}),role,false);const o=new THREE.Mesh(new THREE.PlaneGeometry(h*w/128,h),m);o.userData={c,font,t:null,w};setLab(o,t);S.add(o);return o}
+function setLab(o,t){if(o.userData.t===t)return;o.userData.t=t;const {c,font,w}=o.userData;const x=c.getContext('2d');x.clearRect(0,0,w,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,w/2,66);o.material.map.needsUpdate=true}
+function frameRect(w,h,role='dig'){return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>new THREE.Vector3(a*w/2,b*h/2,0))),lineM(role))}
+const loader=new GLTFLoader();
+const parse=f=>fetch(f).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>new Promise((res,rej)=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',res,rej)}));
+const bone=(o,n)=>{let f=null;o.traverse(b=>{if(!f&&b.isBone&&b.name.replace(/^mixamorig:?/,'')===n)f=b});return f};
+let droid=null,wire=[],READY=false,SAMPLES=[],bodyGeo=null;const X={};
+function aim(bn,child,target){bn.updateMatrixWorld(true);const a=bn.getWorldPosition(new THREE.Vector3()),c=child.getWorldPosition(new THREE.Vector3());const cur=c.sub(a).normalize(),want=target.clone().sub(a).normalize();const dq=new THREE.Quaternion().setFromUnitVectors(cur,want);
+ const wq=bn.getWorldQuaternion(new THREE.Quaternion());const pq=bn.parent.getWorldQuaternion(new THREE.Quaternion());bn.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));bn.updateMatrixWorld(true)}
+function card(w,h,role='acc'){const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const g=new THREE.Group();S.add(g);
+ const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'card',false));g.add(bg);const fr=frameRect(w,h,role);g.add(fr);
+ const tx=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,opacity:0}),'ink',false));tx.position.z=.002;g.add(tx);return {g,bg,fr,tx,cv,key:''}}
+function drawLines(C,head,lines,fs=40,mono=false){const x=C.cv.getContext('2d');const W=C.cv.width,H2=C.cv.height;x.clearRect(0,0,W,H2);x.fillStyle='#fff';x.textBaseline='top';x.font='600 34px Inter,system-ui,sans-serif';x.globalAlpha=.6;x.fillText(head,44,34);x.globalAlpha=1;
+ let y=94;lines.forEach(l=>{x.globalAlpha=l.dim?.55:1;x.font=(l.mono||mono?'500 '+(fs-6)+'px ui-monospace,Menlo,monospace':'400 '+fs+'px Georgia,serif');x.fillText(l.t,44+(l.indent||0),y);y+=fs*1.35});x.globalAlpha=1;C.tx.material.map.needsUpdate=true}
+function setCard(C,o,e,role){C.bg.material.opacity=o*(e.add?.85:.95);C.fr.material.opacity=o*.85;C.tx.material.opacity=o;if(role)C.fr.material.color.set(e[role])}
+const muscleMat=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{color:{value:new THREE.Color()},sickColor:{value:new THREE.Color()},op:{value:0},time:{value:0},sick:{value:0}},
+ vertexShader:`attribute float u;attribute float ph;varying float vU;varying float vP;void main(){vU=u;vP=ph;gl_Position=projectionMatrix*modelViewMatrix*vec4(position,1.);}`,
+ fragmentShader:`uniform vec3 color;uniform vec3 sickColor;uniform float op;uniform float time;uniform float sick;varying float vU;varying float vP;
+ float h(float x){return fract(sin(x*91.7)*43758.5);}
+ void main(){float sp=mix(1.6,.35,sick);float w=fract(vU*2.-time*sp+vP);float pulse=smoothstep(0.,.08,w)*(1.-smoothstep(.08,.3,w));
+  float broken=step(.55,h(floor(vP*40.)+floor(vU*6.)))*sick;float flick=mix(1.,.35+.65*step(.5,h(floor(time*7.)+vP*13.)),sick);
+  float a=op*(1.-broken*.9)*flick*(mix(.45,.28,sick)+pulse*mix(.9,.25,sick));gl_FragColor=vec4(mix(color,sickColor,sick),a);}`});
+let mixer=null,ACT={},FIB=null,BN={};
+parse('Xbot.txt').then(g=>{$('ld').remove();const d=g.scene;droid=d;d.updateMatrixWorld(true);const bb=new THREE.Box3();d.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();bb.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld))}});
+ const s=1.8/(bb.max.y-bb.min.y);d.scale.multiplyScalar(s);d.position.y=-bb.min.y*s;S.add(d);
+ // animations: healthy = walking with energy; sick = slumped (additive "sad" pose) and slow
+ mixer=new THREE.AnimationMixer(d);const clip=n=>g.animations.find(c=>c.name===n);
+ ACT.idle=mixer.clipAction(clip('idle'));ACT.walk=mixer.clipAction(clip('walk'));
+ let sad=clip('sad_pose').clone();THREE.AnimationUtils.makeClipAdditive(sad);sad=THREE.AnimationUtils.subclip(sad,'sad_pose',2,3,30);ACT.sad=mixer.clipAction(sad);ACT.sad.blendMode=THREE.AdditiveAnimationBlendMode;
+ Object.values(ACT).forEach(a=>{a.play();a.setEffectiveWeight(0)});ACT.idle.setEffectiveWeight(1);mixer.update(0);d.updateMatrixWorld(true);
+ d.traverse(m=>{if(!m.isSkinnedMesh)return;m.material=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0});m.userData.base=/Joints/i.test(m.name)?.13:.07;m.frustumCulled=false;wire.push(m);const n=m.geometry.attributes.position.count,st=Math.max(1,Math.floor(n/1400));for(let i=0;i<n;i+=st)SAMPLES.push([m,i])});
+ bodyGeo=new THREE.BufferGeometry();bodyGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(SAMPLES.length*3),3));bodyGeo.setAttribute('seed',seedAttr(SAMPLES.length));const bp=new THREE.Points(bodyGeo,bodyDig);bp.frustumCulled=false;S.add(bp);
+ // muscle bundles, defined between bones and recomputed every frame so they move with the body
+ ['Hips','Spine','Spine2','Neck','Head','LeftArm','LeftForeArm','LeftHand','RightArm','RightForeArm','RightHand','LeftUpLeg','LeftLeg','LeftFoot','RightUpLeg','RightLeg','RightFoot','LeftShoulder','RightShoulder'].forEach(n=>BN[n]=bone(d,n));
+ const B=[];const add=(a,b,rad,n,bulge=1,oa=[0,0,0],ob=[0,0,0])=>B.push({a,b,rad,n,bulge,oa:new THREE.Vector3(...oa),ob:new THREE.Vector3(...ob)});
+ ['Left','Right'].forEach(sd=>{add(sd+'Arm',sd+'ForeArm',.05,20);add(sd+'ForeArm',sd+'Hand',.035,16);add(sd+'UpLeg',sd+'Leg',.075,22);add(sd+'Leg',sd+'Foot',.05,16);add(sd+'Shoulder',sd+'Arm',.05,12,.9)});
+ add('Spine2','Hips',.09,22,.6,[0,-.04,.1],[0,.08,.09]);add('Spine2','Hips',.09,18,.6,[0,-.02,-.08],[0,.08,-.08]);
+ add('Spine2','LeftArm',.05,12,.8,[0,-.06,.11],[0,-.04,.06]);add('Spine2','RightArm',.05,12,.8,[0,-.06,.11],[0,-.04,.06]);add('Neck','Head',.04,10,.7);
+ const SEG=14;let nv=0;B.forEach(b=>{b.fib=[];for(let f=0;f<b.n;f++)b.fib.push({ang:f/b.n*6.283+Math.random()*.3,rr:b.rad*(.55+.45*Math.random()),ph:Math.random(),tw:Math.random()*6.283});nv+=b.n*SEG*2});
+ const pos=new Float32Array(nv*3),us=new Float32Array(nv),phs=new Float32Array(nv);let k=0;B.forEach(b=>b.fib.forEach(f=>{for(let s2=0;s2<SEG;s2++){us[k]=s2/SEG;phs[k++]=f.ph;us[k]=(s2+1)/SEG;phs[k++]=f.ph}}));
+ const mg=new THREE.BufferGeometry();mg.setAttribute('position',new THREE.BufferAttribute(pos,3));mg.setAttribute('u',new THREE.BufferAttribute(us,1));mg.setAttribute('ph',new THREE.BufferAttribute(phs,1));const ml=new THREE.LineSegments(mg,muscleMat);ml.frustumCulled=false;ml.renderOrder=8;S.add(ml);
+ FIB={B,SEG,mg};build();applyEnv();restart();READY=true}).catch(e=>{$('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)});
+const _a=new THREE.Vector3(),_b=new THREE.Vector3(),_ax=new THREE.Vector3(),_t1=new THREE.Vector3(),_t2=new THREE.Vector3(),_p=new THREE.Vector3(),_Z=new THREE.Vector3(0,0,1);
+function updFibers(sick,now){const pa=FIB.mg.attributes.position.array;let k=0;const S2=FIB.SEG;
+ FIB.B.forEach(b=>{BN[b.a].getWorldPosition(_a).add(b.oa);BN[b.b].getWorldPosition(_b).add(b.ob);_ax.subVectors(_b,_a);const L=_ax.length();_ax.normalize();_t1.crossVectors(_Z,_ax);if(_t1.lengthSq()<1e-4)_t1.set(1,0,0);_t1.normalize();_t2.crossVectors(_ax,_t1).normalize();
+  const thin=1-.45*sick;b.fib.forEach(f=>{let px=0,py=0,pz=0;for(let s=0;s<=S2;s++){const u=s/S2;const sw=Math.sin(u*Math.PI)*b.bulge*thin;const knot=sick*.022*Math.sin(u*19+f.tw+now*2)*Math.sin(u*Math.PI);
+    const an=f.ang+u*.6+sick*Math.sin(u*7+f.tw)*1.2;const r=f.rr*sw;_p.copy(_a).addScaledVector(_ax,u*L).addScaledVector(_t1,Math.cos(an)*r+knot).addScaledVector(_t2,Math.sin(an)*r+knot*.7);
+    if(s>0){pa[k++]=px;pa[k++]=py;pa[k++]=pz;pa[k++]=_p.x;pa[k++]=_p.y;pa[k++]=_p.z}px=_p.x;py=_p.y;pz=_p.z}})});FIB.mg.attributes.position.needsUpdate=true}
+function updBody(){wire.forEach(m=>m.skeleton.update());const v=new THREE.Vector3(),pa=bodyGeo.attributes.position;SAMPLES.forEach(([m,i],j)=>{m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);pa.setXYZ(j,v.x,v.y,v.z)});pa.needsUpdate=true}
+const TAGS={sick:['7 approval steps','data typed in 3 times','requests lost in email','no clear owner'],well:['2 approval steps','data entered once','one place for requests','one clear owner']};
+const TAGP=[[1.05,1.45,'LeftArm'],[1.1,.95,'LeftForeArm'],[-.95,1.25,'RightArm'],[1.05,.45,'RightUpLeg']];
+function build(){X.tags=TAGP.map(([x,y,bn])=>{const l=label('',.085,'italic 64px Georgia,serif','bad',1536);l.position.set(x,y,.2);const ln=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),lineM('bad'));S.add(ln);return {l,ln,bn,x,y}});
+ X.health=label('',.12,'500 64px ui-monospace,Menlo,monospace','ok',1536);X.health.position.set(.9,1.86,0);
+ X.barBg=new THREE.Mesh(new THREE.PlaneGeometry(1.2,.03),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'dig',false));X.barBg.position.set(.9,1.76,0);S.add(X.barBg);
+ X.bar=new THREE.Mesh(new THREE.PlaneGeometry(1,.03),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'ok',false));X.bar.position.set(.9,1.76,.001);S.add(X.bar)}
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+let OPT=0,opT=0;function go(){opT=performance.now()/1000}
+function paint(){const e=ENV[envKey];const o=$('opt');o.innerHTML='';['Broken processes','Healthy processes'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{OPT=i;go();paint()};b.style.background=i===OPT?e.uiOn:'transparent';b.style.color=i===OPT?'#fff':e.uiInk;o.appendChild(b)});o.style.background=e.ui;
+ $('cap').textContent=OPT===0?'Broken processes are sick muscles: knotted, weak, cramping. However smart the brain, the body can barely move. And AI on top of a broken process only makes the cramp faster.':'Clear, simple processes are healthy muscles: every fibre pulls the same way, and the whole body moves with energy. Fix the process first, then let AI make it stronger.'}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ bodyDig.uniforms.color.value.set(e.dig);bodyDig.blending=b;muscleMat.uniforms.color.value.set(e.hot);muscleMat.uniforms.sickColor.value.set(e.bad);muscleMat.blending=b;wire.forEach(m=>{m.material.color.set(e.dig);m.material.blending=b});REG.forEach(({m,role,blend})=>{m.color.set(e[role]||e.acc);m.blending=blend?b:THREE.NormalBlending;m.needsUpdate=true});
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0;
+function restart(){T0=performance.now()/1000;OPT=0;go();paint();$('word').style.opacity=0;$('mode').classList.remove('on')}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+const clock=new THREE.Clock();let SK=1;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;bodyDig.uniforms.time.value=now;muscleMat.uniforms.time.value=now;
+ if(!READY){R.render(S,cam);return}const e=ENV[envKey];const intro=seg(t,.1,1.2);const well=OPT===1;
+ SK=lerp(SK,well?0:1,1-Math.exp(-dt*1.6));
+ // body language follows the muscles
+ ACT.walk.setEffectiveWeight(1-SK);ACT.idle.setEffectiveWeight(SK);ACT.sad.setEffectiveWeight(SK);mixer.timeScale=lerp(1,.55,SK);mixer.update(dt);droid.updateMatrixWorld(true);
+ updBody();updFibers(SK,now);
+ cam.position.set(.05+Math.sin(now*.12)*.2,1.12,5.4);cam.lookAt(.05,1.0,0);
+ wire.forEach(m=>m.material.opacity=m.userData.base*intro*(e.add?1:1.4)*(1-.3*SK));bodyDig.uniforms.op.value=intro*lerp(.55,.3,SK);
+ muscleMat.uniforms.sick.value=SK;muscleMat.uniforms.op.value=intro*(e.add?1:1.25);
+ // process tags pointing at the muscles
+ const T=well?TAGS.well:TAGS.sick;X.tags.forEach((tg,i)=>{setLab(tg.l,(well?'✓ ':'✗ ')+T[i]);tg.l.material.color.set(well?e.ok:e.bad);const sw=seg(now-opT,.3+i*.25,.8+i*.25);tg.l.material.opacity=intro*sw;
+  const p=BN[tg.bn].getWorldPosition(new THREE.Vector3());const pa=tg.ln.geometry.attributes.position;const ex=tg.x+(tg.x<0?.42:-.42);pa.setXYZ(0,ex,tg.y,.2);pa.setXYZ(1,p.x,p.y,p.z);pa.needsUpdate=true;tg.ln.material.opacity=intro*sw*.5;tg.ln.material.color.set(well?e.ok:e.bad)});
+ const hp=Math.round(lerp(92,34,SK));setLab(X.health,'process health  '+hp+'%');X.health.material.color.set(SK>.5?e.bad:e.ok);X.health.material.opacity=intro;
+ X.barBg.material.opacity=intro*.25;X.bar.scale.x=Math.max(.001,1.2*hp/100);X.bar.position.x=.9-.6+X.bar.scale.x/2;X.bar.material.color.set(SK>.5?e.bad:e.ok);X.bar.material.opacity=intro*.9;
+ $('word').style.opacity=t>1.4?1:0;if(t>2.6)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

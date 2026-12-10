@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Large Language Model — Live Concept</title>
+<style>
+/* VOICE: it predicts the next word
+   IDEA: a room game (guess the next word, then reveal the model's guesses), how it learned (a library of text streaming in, cut into tokens), map of meaning (click a word, see its neighbours)
+   LAYOUT: scene centre-right, word top-left, tabbed panel bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:28ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(440px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A large language model predicts the next word; words become tokens; tokens become points on a map of meaning"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Language</div><div class="w">LARGE<br>LANGUAGE<br>MODEL</div><div class="l">it has read a huge library, and predicts the next word</div></div>
+<div class="mode" id="mode">
+ <div class="pill" id="tabs"></div>
+ <div id="gm" style="display:flex;gap:10px;align-items:center;flex-wrap:wrap"><div class="pill" id="pr"></div><button id="rv" style="font:600 14px Inter,sans-serif;border:0;border-radius:999px;padding:11px 22px;cursor:pointer;min-height:42px">Reveal ✦</button></div>
+ <div class="cap" id="cap"></div>
+</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',glow:'#4F46E5',ink:'#111827',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night',TAB='next';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.05,300);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const AT=atlas();const DIGS=[];
+const mkDig=sz=>{const m=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:AT},time:{value:0},color:{value:new THREE.Color()},size:{value:sz},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),15.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});DIGS.push(m);return m};
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const SPR=[];// all text sprites: {s, role}
+function sprite(t,h,font,role='ink',parent=S){const c=document.createElement('canvas');c.width=512;c.height=128;const m=new THREE.SpriteMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,depthTest:false,opacity:0});const s=new THREE.Sprite(m);s.scale.set(h*4,h,1);s.renderOrder=20;s.userData={c,font,t:null,h};setTxt(s,t);parent.add(s);SPR.push({s,role});return s}
+function setTxt(s,t){if(s.userData.t===t)return;s.userData.t=t;const {c,font}=s.userData;const x=c.getContext('2d');x.clearRect(0,0,512,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,256,68);s.material.map.needsUpdate=true}
+const mctx=document.createElement('canvas').getContext('2d');const tw=(t,font,h)=>{mctx.font=font;return mctx.measureText(t).width/(parseFloat(font.match(/(\d+)px/)[1]))*h};
+const MATS=[];const lineM=(role='dig')=>{const m=new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0});MATS.push({m,role});return m};
+const solidM=(role='acc')=>{const m=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0});MATS.push({m,role});return m};
+const POS={next:new THREE.Vector3(0,0,0),tok:new THREE.Vector3(16,0,0),emb:new THREE.Vector3(32,0,0)};const VIS={next:0,tok:0,emb:0};
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+// cloud helper (the model's "mind")
+function cloud(parent,N,r){const P=[];while(P.length<N){const p=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);if(p.lengthSq()>1)continue;P.push(p.multiplyScalar(r))}
+ const pos=[],ph=[];P.forEach(a=>{const d=P.map((b,j)=>[a.distanceToSquared(b),j]).sort((x,y)=>x[0]-y[0]);for(let k=1;k<=2;k++){const b=P[d[k][1]];pos.push(a.x,a.y,a.z,b.x,b.y,b.z);ph.push(Math.random())}});
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));const col=new Float32Array(pos.length/3*4);lg.setAttribute('color',new THREE.BufferAttribute(col,4));const lm=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});const ls=new THREE.LineSegments(lg,lm);parent.add(ls);
+ const pg=new THREE.BufferGeometry().setFromPoints(P);pg.setAttribute('seed',seedAttr(N));const dm=mkDig(.012);parent.add(new THREE.Points(pg,dm));return {ls,lm,col,ph,dm,flash:0}}
+function cloudUpd(c,now,v,e){const base=new THREE.Color(e.dig);for(let i=0;i<c.ph.length;i++){const f=.12+.88*Math.pow(Math.max(0,Math.sin(now*(1.3+c.ph[i]*2)+c.ph[i]*60)),10);const a=v*Math.min(1,(.1+.7*f)+c.flash*.4);for(let q=0;q<2;q++){const o=(i*2+q)*4;c.col[o]=base.r;c.col[o+1]=base.g;c.col[o+2]=base.b;c.col[o+3]=a}}c.ls.geometry.attributes.color.needsUpdate=true;c.dm.uniforms.op.value=v*.8;c.lm.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending}
+
+// ================= 1. guess the next word =================
+const A={g:new THREE.Group()};A.g.position.copy(POS.next);S.add(A.g);
+const PROMPTS=[
+ {p:['Our','people','are','our','greatest'],c:[['asset',.78],['strength',.09],['resource',.05],['treasure',.02]]},
+ {p:['Please','find','attached','my'],c:[['CV',.46],['resume',.31],['application',.09],['report',.06]]},
+ {p:["Let's",'schedule','a','quick'],c:[['call',.54],['meeting',.27],['chat',.11],['sync',.05]]},
+ {p:['The','interview','went','really'],c:[['well',.88],['badly',.04],['great',.03],['fast',.02]]}];
+let PI=0,REVEAL=-1;
+const FT='300 80px Georgia,serif',WH=.36,GAP=.13;
+function buildA(){A.mind=cloud(A.g,340,.7);A.g.children.slice(-2).forEach(o=>{o.position.set(0,1.25,0);o.scale.setScalar(.8)});
+ A.words=Array.from({length:6},()=>sprite('',WH,FT,'ink',A.g));
+ A.blank=sprite('?',WH,FT,'hot',A.g);A.ul=new THREE.Mesh(new THREE.PlaneGeometry(1,.025),solidM('hot'));A.g.add(A.ul);A.fill=sprite('',WH,FT,'hot',A.g);
+ A.cands=[0,1,2,3].map(()=>{const s=sprite('',.27,'italic 64px Georgia,serif','ink',A.g);const p=sprite('',.2,'500 56px ui-monospace,Menlo,monospace','hot',A.g);const bar=new THREE.Mesh(new THREE.PlaneGeometry(1,.06),solidM('acc'));A.g.add(bar);return {s,p,bar}});
+ A.halo=new THREE.Sprite(new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0}));A.halo.scale.set(1.6,.7,1);A.g.add(A.halo);MATS.push({m:A.halo.material,role:'glow'});
+ A.beamM=lineM('acc');A.beam=new THREE.Line(new THREE.BufferGeometry().setFromPoints([new THREE.Vector3(),new THREE.Vector3()]),A.beamM);A.g.add(A.beam);setPrompt(0)}
+function setPrompt(i){PI=i;REVEAL=-1;const P=PROMPTS[i];const w=P.p.map(t=>tw(t,FT,WH));const bw=Math.max(...P.c.map(c=>tw(c[0],FT,WH)),.9);const tot=w.reduce((a,b)=>a+b+GAP,0)+bw;let x=-tot/2;
+ A.words.forEach((s,k)=>{if(k<P.p.length){setTxt(s,P.p[k]);s.position.set(x+w[k]/2,0,0);x+=w[k]+GAP;s.visible=true}else s.visible=false});A.bx=x+bw/2;A.blank.position.set(A.bx,0,0);A.fill.position.set(A.bx,0,0);A.ul.scale.x=bw;A.ul.position.set(A.bx,-.2,0);setTxt(A.fill,P.c[0][0]);A.t0=performance.now()/1000}
+function updA(now,v,e){cloudUpd(A.mind,now,v,e);A.mind.flash*=.94;const P=PROMPTS[PI];const ap=seg(now-A.t0,0,.7);
+ A.words.forEach(s=>s.material.opacity=v*ap);const r=REVEAL<0?-1:now-REVEAL;
+ const pulse=.8+.2*Math.sin(now*4);A.blank.material.opacity=v*ap*(r<0?pulse:1-seg(r,2,2.3));A.ul.material.opacity=v*ap*.8;A.halo.position.set(A.bx,0,-.02);A.halo.material.opacity=v*ap*(r<0?.25*pulse:.25+.4*seg(r,2,2.4))*(e.add?1:.5);
+ // the winner flies from the list into the blank
+ const y0=-.62;const fly=r<0?0:seg(r,2,2.6);A.fill.position.set(lerp(A.bx+.05,A.bx,fly),lerp(y0,0,fly),0);A.fill.material.opacity=v*(r<0?0:fly);
+ A.cands.forEach((cd,k)=>{const c=P.c[k];setTxt(cd.s,c[0]);setTxt(cd.p,Math.round(c[1]*100)+'%');const y=y0-k*.34;const show=r<0?0:seg(r,.35+k*.18,.75+k*.18);const grow=r<0?0:seg(r,.5+k*.18,1.3+k*.18);
+  const x=-.9;cd.s.position.set(x,y,0);cd.s.center=new THREE.Vector2(.5,.5);const bw=1.6*c[1]*grow;cd.bar.scale.x=Math.max(.001,bw);cd.bar.position.set(x+.75+bw/2,y-.02,0);cd.p.position.set(x+.75+1.6*c[1]+.45,y,0);
+  const win=k===0&&r>1.6;cd.s.material.color.set(win?e.hot:e.ink);const fade=k===0?(1-seg(r,2,2.4)*.7):(r>1.6?.55:1);cd.s.material.opacity=v*show*fade;cd.p.material.opacity=v*show*fade;cd.bar.material.opacity=v*show*(k===0?.9:.4)});
+ const bp=A.beam.geometry.attributes.position;bp.setXYZ(0,0,.7,0);bp.setXYZ(1,A.bx,.25,0);bp.needsUpdate=true;A.beamM.opacity=v*(r<0?0:.5*(1-seg(r,.2,1.4)));if(r>=0&&r<.1)A.mind.flash=1}
+
+// ================= 2. how it learned =================
+const B={g:new THREE.Group()};B.g.position.copy(POS.tok);S.add(B.g);
+const LINES=[['Dear',' hiring',' manager',','],['Annual',' leave',' is',' 21',' days'],['Once',' upon',' a',' time'],['def',' calc','ulate','_bonus','():'],['The',' quarterly',' report',' shows'],['Bonjour',' à',' tous'],['Thank',' you',' for',' your',' feedback'],['Onboard','ing',' starts',' Monday'],['Water',' boils',' at',' 100',' °C'],['Per','formance',' review',' due'],['E',' =',' mc','²'],['Welcome',' to',' the',' team','!'],['Kind',' regards',','],['Job',' descrip','tion',':']];
+const BRAIN=new THREE.Vector3(2.4,.1,0);
+function buildB(){B.mind=cloud(B.g,420,.85);B.g.children.slice(-2).forEach(o=>o.position.copy(BRAIN));const F='300 64px Georgia,serif',H=.2;
+ B.lines=LINES.map(toks=>{const items=toks.map(t=>{const tt=t.trim();const w=tw(tt,F,H);const s=sprite(tt,H,F,'ink',B.g);const fr=new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-w/2-.05,-.13],[w/2+.05,-.13],[w/2+.05,.13],[-w/2-.05,.13]].map(([a,b])=>new THREE.Vector3(a,b,0))),lineM('acc'));B.g.add(fr);return {s,fr,w,sp:t.startsWith(' ')}});return {items,t0:-99,y:0,z:0}});
+ B.next=0;B.last=0;B.lane=0}
+function updB(now,v,e){cloudUpd(B.mind,now,v,e);B.mind.flash*=.93;B.g.children.forEach(()=>{});
+ if(v>.3&&now-B.last>.75){B.last=now;const L=B.lines[B.next++%B.lines.length];L.t0=now;const LN=[1.1,-.2,.55,-1.0,.2,-.6];L.y=LN[B.lane++%LN.length];L.z=(Math.random()-.5)*.6;L.dur=4.6}
+ B.lines.forEach(L=>{const u=(now-L.t0)/L.dur;const alive=u>=0&&u<=1;const split=seg(u,.25,.5);const into=seg(u,.72,1);
+  const tot=L.items.reduce((a,it)=>a+it.w+(it.sp?.07:0)+split*.12,0);let x=lerp(-1.6,BRAIN.x-1.3,Math.min(1,u/.72))-tot/2;
+  L.items.forEach((it,k)=>{const cx=x+(it.sp?.07:0)+it.w/2;x+=it.w+(it.sp?.07:0)+split*.12;const p=new THREE.Vector3(cx,L.y*(1-into)+BRAIN.y*into,L.z*(1-into));p.lerp(BRAIN,into*.95);
+   it.s.position.copy(p);it.fr.position.copy(p);const sc=1-into*.85;it.s.scale.set(it.s.userData.h*4*sc,it.s.userData.h*sc,1);it.fr.scale.setScalar(sc);
+   const o=alive?v*Math.min(1,u*6)*(1-seg(u,.85,1)):0;it.s.material.opacity=o;it.fr.material.opacity=o*split*.8});
+  if(alive&&u>.97&&!L.hit){L.hit=1;B.mind.flash=Math.min(1,B.mind.flash+.5)}if(u<.5)L.hit=0});
+ }
+
+// ================= 3. meaning map =================
+const C={g:new THREE.Group()};C.g.position.copy(POS.emb);S.add(C.g);
+const CL=[[['salary','bonus','pay','raise'],[-1.7,.7,.3]],[['manager','leader','CEO','team lead'],[1.6,.9,-.4]],[['Monday','Friday','weekend','holiday'],[-1.2,-.9,-.6]],[['happy','glad','motivated','proud'],[1.5,-.8,.5]],[['cat','dog','horse'],[.1,.1,1.1]]];
+function buildC(){C.items=[];const lines=[],dust=[];CL.forEach(([ws,c],ci)=>{const ctr=new THREE.Vector3(...c);const pts=ws.map((w,i)=>{const a=i/ws.length*Math.PI*2;const p=ctr.clone().add(new THREE.Vector3(Math.cos(a)*.5,Math.sin(a)*.32,(Math.random()-.5)*.4));const s=sprite(w,.25,'italic 64px Georgia,serif','ink',C.g);s.position.copy(p);C.items.push({s,p,ci});return p});
+  for(let i=0;i<pts.length;i++)for(let j=i+1;j<pts.length;j++)lines.push(pts[i],pts[j]);for(let k=0;k<70;k++)dust.push(ctr.x+(Math.random()-.5)*1.3,ctr.y+(Math.random()-.5)*.9,ctr.z+(Math.random()-.5)*.9)});
+ C.lines=new THREE.LineSegments(new THREE.BufferGeometry().setFromPoints(lines),lineM());C.g.add(C.lines);
+ const dg=new THREE.BufferGeometry();dg.setAttribute('position',new THREE.Float32BufferAttribute(dust,3));dg.setAttribute('seed',seedAttr(dust.length/3));C.dm=mkDig(.012);C.g.add(new THREE.Points(dg,C.dm));
+ // axes hint
+ const ax=[];[[2.6,0,0],[0,1.6,0],[0,0,1.6]].forEach(a=>ax.push(new THREE.Vector3(),new THREE.Vector3(...a)));C.ax={material:{}};C.hl=new THREE.LineSegments(new THREE.BufferGeometry(),lineM('hot'));C.g.add(C.hl)}
+function updC(now,v,e){C.g.rotation.y=Math.sin(now*.15)*.35;C.items.forEach(it=>{const near=!PICK||it.ci===PICK.ci;it.s.material.opacity=v*(near?1:.18);it.s.material.color.set(PICK&&it===PICK?e.hot:e.ink)});C.lines.material.opacity=v*(PICK?.12:.35);C.dm.uniforms.op.value=v*.7;
+ if(PICK){const a=PICK.p;const P=[];C.items.forEach(it=>{if(it!==PICK&&it.ci===PICK.ci)P.push(a,it.p)});C.hl.geometry.setFromPoints(P)}C.hl.material.opacity=PICK?v*.9:0}
+
+// click a word on the map of meaning to see its neighbours
+const ray=new THREE.Raycaster(),mouse=new THREE.Vector2();let PICK=null;
+R.domElement.addEventListener('click',ev=>{if(TAB!=='emb')return;const r=R.domElement.getBoundingClientRect();mouse.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,cam);const h=ray.intersectObjects(C.items.map(i=>i.s));PICK=h.length?C.items.find(i=>i.s===h[0].object):null});
+R.domElement.addEventListener('pointermove',ev=>{if(TAB!=='emb'){R.domElement.style.cursor='default';return}const r=R.domElement.getBoundingClientRect();mouse.set((ev.clientX-r.left)/r.width*2-1,-(ev.clientY-r.top)/r.height*2+1);ray.setFromCamera(mouse,cam);R.domElement.style.cursor=ray.intersectObjects(C.items.map(i=>i.s)).length?'pointer':'default'});
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+[['next','Guess the next word'],['tok','How it learned'],['emb','Map of meaning']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.k=k;b.onclick=()=>{TAB=k;PICK=null;paint()};$('tabs').appendChild(b)});
+PROMPTS.forEach((p,i)=>{const b=document.createElement('button');b.textContent=(i+1)+'';b.title=p.p.join(' ')+' …';b.dataset.k=i;b.onclick=()=>{setPrompt(i);paint()};$('pr').appendChild(b)});
+$('rv').onclick=()=>{if(REVEAL<0)REVEAL=performance.now()/1000;paint()};
+const CAP={next:'Ask the room first. Then reveal what the model would say. An LLM does exactly this: it weighs every possible next word and picks a likely one. Percentages are illustrative.',
+ tok:'How did it learn? It read a huge library: books, websites, emails, code. The text is cut into small pieces called tokens. For each piece it hid the next word, guessed, checked, and adjusted.',
+ emb:'Every token becomes a point on a map of meaning (an embedding). Words with similar meaning sit close together. Click a word to see its neighbours.'};
+function paint(){const e=ENV[envKey];[$('tabs'),$('pr')].forEach(el=>el.style.background=e.ui);[...$('tabs').children].forEach(b=>{const o=b.dataset.k===TAB;b.style.background=o?e.uiOn:'transparent';b.style.color=o?'#fff':e.uiInk});
+ [...$('pr').children].forEach(b=>{const o=+b.dataset.k===PI;b.style.background=o?e.uiOn:'transparent';b.style.color=o?'#fff':e.uiInk});
+ $('gm').style.display=TAB==='next'?'flex':'none';$('rv').style.background=e.uiOn;$('rv').style.color='#fff';$('rv').style.opacity=REVEAL<0?1:.4;$('cap').textContent=CAP[TAB]}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ DIGS.forEach(d=>{d.uniforms.color.value.set(e.dig);d.blending=b});MATS.forEach(({m,role})=>{m.color.set(e[role]);m.blending=b});SPR.forEach(({s,role})=>s.material.color.set(e[role]));
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0,snap=true;
+function restart(){T0=performance.now()/1000;TAB='next';PICK=null;setPrompt(0);paint();$('word').style.opacity=0;$('mode').classList.remove('on');snap=true}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+buildA();buildB();buildC();applyEnv();restart();
+const CAMO={next:new THREE.Vector3(0,.3,11.5),tok:new THREE.Vector3(0,.3,12.5),emb:new THREE.Vector3(0,.6,11.5)};const TO={next:[.1,-.15,0],tok:[-.3,-.1,0],emb:[-.7,0,0]};
+const clock=new THREE.Clock(),camT=new THREE.Vector3(),camP=new THREE.Vector3();
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0,e=ENV[envKey];DIGS.forEach(d=>d.uniforms.time.value=now);
+ const k=1-Math.exp(-dt*2.6);Object.keys(VIS).forEach(s=>VIS[s]=lerp(VIS[s],TAB===s?1:0,k));const intro=seg(t,.1,1);
+ const tg=POS[TAB].clone().add(new THREE.Vector3(...TO[TAB])),cp=tg.clone().add(CAMO[TAB]);if(snap){camT.copy(tg);camP.copy(cp);snap=false}else{camT.lerp(tg,1-Math.exp(-dt*2.2));camP.lerp(cp,1-Math.exp(-dt*2.2))}
+ cam.position.copy(camP).sub(camT).applyAxisAngle(new THREE.Vector3(0,1,0),Math.sin(now*.12)*.05).add(camT);cam.lookAt(camT);
+ updA(now,VIS.next*intro,e);updB(now,VIS.tok*intro,e);updC(now,VIS.emb*intro,e);
+ if(REVEAL>=0&&$('rv').style.opacity!=='0.4')paint();
+ $('word').style.opacity=t>1.2?1:0;if(t>2.5)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,245 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Neuron = Neural Network — Live Concept</title>
+<!-- Android model: three.js examples (Xbot). Neuron and network are procedural. -->
+<style>
+/* VOICE: the smallest unit of thought
+   IDEA: dive into the android's head, find one biological neuron, watch it become an artificial one (y = σ(w·x + b)), then multiply into a network
+   PICTURE: wireframe + digits android, brain cloud in the head, neuron close-up, layered network with signals
+   LAYOUT: scene centre-right, word top-left, interactive panel bottom-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.sw button,.chips button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:28ch}
+.mode{position:fixed;left:6vw;bottom:8vh;z-index:5;display:flex;flex-direction:column;gap:14px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(440px,88vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.sw,.chips{display:flex;flex-wrap:wrap;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.chips{border-radius:22px}
+.eq{font:400 clamp(17px,1.5vw,24px) Georgia,serif;letter-spacing:.02em}
+.sl{display:grid;grid-template-columns:34px 1fr 52px;align-items:center;gap:10px;font:italic 400 17px Georgia,serif}
+.sl input{width:100%;accent-color:var(--acc)}
+.sl output{font:500 13px ui-monospace,Menlo,monospace;text-align:right}
+.meter{display:flex;align-items:baseline;gap:10px;flex-wrap:wrap}
+.meter b{font:300 clamp(26px,2.6vw,42px)/1 Georgia,serif}
+.meter span{font:500 13px Inter,sans-serif;opacity:.7}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+.hide{display:none!important}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="A neuron inside the android's head becomes an artificial neuron, then a neural network"></canvas>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">Neuron</div><div class="w">NEURAL<br>NETWORK</div><div class="l">one small function, repeated billions of times</div></div>
+<div class="mode" id="mode">
+ <div class="sw" id="sw"></div>
+ <div id="pN" class="hide" style="display:flex;flex-direction:column;gap:10px">
+  <div id="sls" style="display:none"></div><b id="yv" style="display:none">0.73</b>
+  <div class="cap">Each neuron takes in signals, weighs how important each one is, and decides how strongly to fire.</div>
+ </div>
+ <div id="pK" style="display:flex;flex-direction:column;gap:12px">
+  <div class="chips" id="chips"></div>
+  <div class="meter"><b id="cnt">62</b><span>parameters</span></div>
+  <div class="cap" id="kcap"></div>
+ </div>
+</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',neg:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',neg:'#C2410C',glow:'#4F46E5',ink:'#111827',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',neg:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night',MODE='network',LEVEL=0;
+const cv=document.getElementById('c');
+const R=new THREE.WebGLRenderer({canvas:cv,antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.004,100);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const AT=atlas();
+const mkDigits=sz=>new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:AT},time:{value:0},color:{value:new THREE.Color()},size:{value:sz},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),15.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});
+const bodyDig=mkDigits(.022),cloudDig=mkDigits(.005),nDig=mkDigits(.0022),netDig=mkDigits(.0022);
+const DIGS=[bodyDig,cloudDig,nDig,netDig];
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const loader=new GLTFLoader();
+const parse=f=>fetch(f).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>new Promise((res,rej)=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',res,rej)}));
+const bone=(o,n)=>{let f=null;o.traverse(b=>{if(!f&&b.isBone&&b.name.replace(/^mixamorig:?/,'')===n)f=b});return f};
+const sig=x=>1/(1+Math.exp(-x));
+// ---------- neural space (local units, scaled into the head) ----------
+const SC=.06,LX=[-1.1,-.37,.37,1.1],LN=[3,5,5,2],SP=.3;
+const NG=new THREE.Group();NG.scale.setScalar(SC);
+const nodes=[],edges=[];// nodes[l][i]
+const CYL=new THREE.CylinderGeometry(1,1,1,8,1,true),UP=new THREE.Vector3(0,1,0);
+const XIN=[1,.5,.8],W1=[.8,-.4,.6];let B1=-.1;
+let droid=null,bodyWire=[],H=new THREE.Vector3(),cloud=null,bio=null,parts=null,labels=[],pulses=null,netPts=null;
+Promise.all([parse('Xbot.txt')]).then(([g])=>{document.getElementById('ld').remove();
+ droid=g.scene;droid.updateMatrixWorld(true);const bb=new THREE.Box3();droid.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();bb.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld))}});
+ const s=1.8/(bb.max.y-bb.min.y);droid.scale.multiplyScalar(s);droid.position.y=-bb.min.y*s;S.add(droid);
+ const mx=new THREE.AnimationMixer(droid);mx.clipAction(g.animations.find(c=>c.name==='idle')).play();mx.update(0);droid.updateMatrixWorld(true);
+ const v=new THREE.Vector3(),pp=[];
+ droid.traverse(m=>{if(!m.isSkinnedMesh)return;m.skeleton.update();m.material=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0});m.userData.base=/Joints/i.test(m.name)?.16:.1;m.frustumCulled=false;bodyWire.push(m);
+  const n=m.geometry.attributes.position.count,st=Math.max(1,Math.floor(n/1800));for(let i=0;i<n;i+=st){m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);pp.push(v.x,v.y,v.z)}});
+ const bg=new THREE.BufferGeometry();bg.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));bg.setAttribute('seed',seedAttr(pp.length/3));const bp=new THREE.Points(bg,bodyDig);bp.frustumCulled=false;S.add(bp);
+ // head centre
+ const hb=bone(droid,'Head').getWorldPosition(new THREE.Vector3()),ht=bone(droid,'HeadTop_End').getWorldPosition(new THREE.Vector3());
+ H.copy(hb).lerp(ht,.5);const HR=hb.distanceTo(ht)*.42;
+ buildCloud(HR);
+ NG.position.copy(H).add(new THREE.Vector3(.37*SC,0,0));S.add(NG);
+ buildNetwork();buildBio();buildParticles();buildLabels();buildPulses();
+ applyEnv();restart()}).catch(e=>{document.getElementById('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)});
+
+// brain cloud: nodes + flickering links inside the head
+function buildCloud(r){const N=520,P=[H.clone()];while(P.length<N){const p=new THREE.Vector3(Math.random()*2-1,Math.random()*2-1,Math.random()*2-1);if(p.lengthSq()>1)continue;P.push(new THREE.Vector3(H.x+p.x*r*.9,H.y+p.y*r*.85,H.z+p.z*r))}
+ const pos=[],L=[];P.forEach((a,i)=>{const d=P.map((b,j)=>[a.distanceToSquared(b),j]).sort((x,y)=>x[0]-y[0]);for(let k=1;k<=2;k++){const j=d[k][1];if(j>i||k===1){pos.push(a.x,a.y,a.z,P[j].x,P[j].y,P[j].z);L.push(Math.random())}}});
+ const lg=new THREE.BufferGeometry();lg.setAttribute('position',new THREE.Float32BufferAttribute(pos,3));const col=new Float32Array(pos.length/3*4);lg.setAttribute('color',new THREE.BufferAttribute(col,4));
+ const lm=new THREE.LineBasicMaterial({vertexColors:true,transparent:true,depthWrite:false});const ls=new THREE.LineSegments(lg,lm);ls.frustumCulled=false;S.add(ls);
+ const pg=new THREE.BufferGeometry();pg.setFromPoints(P);pg.setAttribute('seed',seedAttr(N));const pts=new THREE.Points(pg,cloudDig);pts.frustumCulled=false;S.add(pts);
+ cloud={ls,lm,col,ph:L,n:L.length}}
+
+// layered network 3-5-5-2
+function buildNetwork(){
+ for(let l=0;l<4;l++){nodes[l]=[];for(let i=0;i<LN[l];i++){const p=new THREE.Vector3(LX[l],((LN[l]-1)/2-i)*SP,0);const single=(l===1&&i===2);const r=l===0?.045:single?.09:.06;
+  const mat=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0});const m=new THREE.Mesh(new THREE.IcosahedronGeometry(r,1),mat);m.position.copy(p);NG.add(m);
+  const gm=new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0});const gl=new THREE.Sprite(gm);gl.scale.setScalar(r*5);gl.position.copy(p);NG.add(gl);
+  nodes[l].push({p,m,mat,gl,gm,r,act:0,tAct:-9,b:(Math.random()*2-1)*.5,single:single||(l===0)||(l===2&&i===2),core:single})}}
+ for(let l=0;l<3;l++)nodes[l].forEach((a,i)=>nodes[l+1].forEach((b,j)=>{const single=(l===0&&j===2&&LN[1]===5)||(l===1&&i===2&&j===2);const w=(l===0&&j===2)?W1[i]:(l===1&&i===2&&j===2)?.7:+(Math.random()*2-1).toFixed(2);
+  const mat=new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0});const m=new THREE.Mesh(CYL,mat);NG.add(m);const e={a,b,l,i,j,w,m,mat,single,input:(l===0&&j===2)};placeEdge(e);edges.push(e)}));
+ nodes[1][2].b=B1;
+ // digits along the rest of the network
+ const pp=[];edges.forEach(e=>{if(e.single)return;for(let k=0;k<22;k++){const u=Math.random();pp.push(...new THREE.Vector3().lerpVectors(e.a.p,e.b.p,u).toArray())}});
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(pp,3));g.setAttribute('seed',seedAttr(pp.length/3));netPts=new THREE.Points(g,netDig);netPts.frustumCulled=false;NG.add(netPts)}
+function placeEdge(e){const d=e.b.p.clone().sub(e.a.p),L=d.length();const r=.0035+.012*Math.abs(e.w);e.m.scale.set(r,L,r);e.m.position.copy(e.a.p).addScaledVector(d,.5);e.m.quaternion.setFromUnitVectors(UP,d.normalize())}
+
+// biological neuron: soma, branching dendrites, axon with terminals
+function buildBio(){const soma=nodes[1][2].p.clone();const paths=[];const reach=.76;
+ const curve=(a,dir,len)=>{const pts=[a.clone()];let p=a.clone(),d=dir.clone();for(let k=0;k<6;k++){d.add(new THREE.Vector3((Math.random()-.5)*.35,(Math.random()-.5)*.35,(Math.random()-.5)*.35)).normalize();p=p.clone().addScaledVector(d,len/6);pts.push(p)}return pts};
+ const branch=(a,dir,len,depth,d0,main)=>{const pts=curve(a,dir,len);paths.push({pts,d0,len,type:'den',main});if(depth>0){const end=pts[pts.length-1],ed=end.clone().sub(pts[pts.length-2]).normalize();[-.55,.55].forEach(t=>{const nd=ed.clone().applyAxisAngle(new THREE.Vector3(0,0,1),t).add(new THREE.Vector3(0,0,(Math.random()-.5)*.6)).normalize();branch(end,nd,len*.62,depth-1,d0+len,main)})}};
+ const M=7;for(let k=0;k<M;k++){const ang=Math.PI*(.62+.76*k/(M-1));const dir=new THREE.Vector3(Math.cos(ang),Math.sin(ang),(Math.random()-.5)*.5).normalize();branch(soma.clone().addScaledVector(dir,.1),dir,.3,2,.1,k)}
+ // axon
+ const tgt=nodes[2][2].p;const ax=[];for(let k=0;k<=8;k++){const u=k/8;ax.push(new THREE.Vector3(soma.x+.1+(tgt.x-.08-soma.x-.1)*u,Math.sin(u*Math.PI*2)*.03,0))}paths.push({pts:ax,d0:0,len:.64,type:'axon'});
+ const end=ax[ax.length-1];for(let k=0;k<4;k++){const a=(k-1.5)*.5;const dir=new THREE.Vector3(Math.cos(a),Math.sin(a),(Math.random()-.5)*.5).normalize();paths.push({pts:curve(end,dir,.09),d0:0,len:.09,type:'term'})}
+ const grp=new THREE.Group();NG.add(grp);const lm=new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0});
+ paths.forEach(p=>grp.add(new THREE.Line(new THREE.BufferGeometry().setFromPoints(p.pts),lm)));
+ const sg=new THREE.IcosahedronGeometry(.1,3);const pa=sg.attributes.position;for(let i=0;i<pa.count;i++){const q=new THREE.Vector3().fromBufferAttribute(pa,i);q.multiplyScalar(1+.12*Math.sin(q.x*40)*Math.cos(q.y*35));pa.setXYZ(i,q.x,q.y,q.z)}
+ const sm=new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0});const sm2=new THREE.Mesh(sg,sm);sm2.position.copy(soma);grp.add(sm2);
+ bio={paths,lm,sm,soma,reach}}
+// particles that morph bio -> artificial
+function buildParticles(){const A=[],Bt=[],soma=bio.soma;const inp=nodes[0].map(n=>n.p),out=nodes[2][2].p;const jit=()=>(Math.random()-.5)*.016;
+ const onSphere=(c,r)=>{const q=new THREE.Vector3(Math.random()-.5,Math.random()-.5,Math.random()-.5).normalize().multiplyScalar(r);return c.clone().add(q)};
+ bio.paths.forEach(p=>{let cum=0;for(let i=1;i<p.pts.length;i++){const a=p.pts[i-1],b=p.pts[i],L=a.distanceTo(b);const n=Math.max(1,Math.round(L/.011));for(let k=0;k<n;k++){const u=k/n;const q=a.clone().lerp(b,u);A.push(q);const d=(cum+L*u)/p.len;
+   let t;if(p.type==='den'){const k3=p.main<2?0:p.main<5?1:2;const f=Math.min(1,(p.d0+(cum+L*u))/bio.reach);t=soma.clone().lerp(inp[k3],f)}
+   else if(p.type==='axon'){t=soma.clone().lerp(out,Math.min(1,d)).setY(0)}else t=onSphere(out,.06);
+   t.x+=jit();t.y+=jit();t.z+=jit();Bt.push(t)}cum+=L}});
+ for(let i=0;i<260;i++){A.push(onSphere(soma,.1));Bt.push(onSphere(soma,.09))}
+ const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(A.length*3),3));g.setAttribute('seed',seedAttr(A.length));
+ const pts=new THREE.Points(g,nDig);pts.frustumCulled=false;NG.add(pts);parts={A,B:Bt,g,lastK:-1}}
+// 3D labels
+function txtSprite(t,h){const c=document.createElement('canvas');c.width=256;c.height=128;const x=c.getContext('2d');x.fillStyle='#fff';x.font='italic 76px Georgia,serif';x.textAlign='center';x.textBaseline='middle';x.fillText(t,128,66);
+ const tx=new THREE.CanvasTexture(c);const m=new THREE.SpriteMaterial({map:tx,transparent:true,depthWrite:false,depthTest:false,opacity:0});const s=new THREE.Sprite(m);s.scale.set(h*2,h,1);s.renderOrder=20;NG.add(s);return s}
+function buildLabels(){const sub=['₁','₂','₃'];nodes[0].forEach((n,k)=>{const a=txtSprite('x'+sub[k],.09);a.position.set(n.p.x-.15,n.p.y,0);labels.push(a);
+  const e=edges.find(e=>e.input&&e.i===k);const w=txtSprite('w'+sub[k],.08);w.position.copy(e.a.p).lerp(e.b.p,.45).add(new THREE.Vector3(0,.065,0));labels.push(w)});
+ const s=txtSprite('Σ  σ',.09);s.position.copy(nodes[1][2].p).add(new THREE.Vector3(0,.17,0));labels.push(s);
+ const y=txtSprite('y',.09);y.position.copy(nodes[1][2].p).lerp(nodes[2][2].p,.5).add(new THREE.Vector3(0,.07,0));labels.push(y)}
+// signal pulses along polylines
+function buildPulses(){const N=260;const g=new THREE.BufferGeometry();g.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(N*3),3));
+ const mat=new THREE.PointsMaterial({size:.016,map:GT,transparent:true,depthWrite:false,sizeAttenuation:true});const p=new THREE.Points(g,mat);p.frustumCulled=false;p.renderOrder=15;NG.add(p);pulses={g,mat,list:[],N}}
+function pulse(pts,t0,dur){const cum=[0];for(let i=1;i<pts.length;i++)cum.push(cum[i-1]+pts[i].distanceTo(pts[i-1]));pulses.list.push({pts,cum,L:cum[cum.length-1],t0,dur})}
+
+// ---------- UI ----------
+const bar=document.getElementById('bar'),sw=document.getElementById('sw'),chips=document.getElementById('chips');
+Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+[['neuron','One neuron'],['network','Network']].forEach(([k,n])=>{const b=document.createElement('button');b.textContent=n;b.dataset.m=k;b.onclick=()=>{MODE=k;if(k==='neuron')LEVEL=0;paint()};sw.appendChild(b)});
+const LV=[['This network',62,'Every line is a weight. Every weight is a parameter: one number the model has learned.'],['GPT-2 (2019)',1.5e9,'The same small function, repeated 1.5 billion times.'],['Large models today',null,'The same small function, repeated hundreds of billions of times.']];
+LV.forEach(([n],i)=>{const b=document.createElement('button');b.textContent=n;b.dataset.l=i;b.onclick=()=>{LEVEL=i;MODE='network';roll(i);paint()};chips.appendChild(b)});
+const sls=document.getElementById('sls');['₁','₂','₃'].forEach((s,k)=>{const d=document.createElement('label');d.className='sl';d.innerHTML=`<span>w${s}</span><input type="range" min="-1" max="1" step="0.01" value="${W1[k]}" aria-label="weight ${k+1}"><output>${W1[k].toFixed(2)}</output>`;
+ d.querySelector('input').oninput=ev=>{const w=+ev.target.value;W1[k]=w;d.querySelector('output').textContent=w.toFixed(2);const e=edges.find(e=>e.input&&e.i===k);e.w=w;placeEdge(e);colorEdges()};sls.appendChild(d)});
+let cntFrom=62,cntTo=62,cntT0=0,cntText=null;
+function roll(i){cntFrom=cntCur;cntTo=LV[i][1]??3e11;cntT0=performance.now()/1000;cntText=LV[i][1]==null?'100s of billions':null;document.getElementById('kcap').textContent=LV[i][2]}
+let cntCur=62;
+function paint(){const e=ENV[envKey];[sw,chips].forEach(x=>x.style.background=e.ui);
+ [...sw.children].forEach(b=>{const on=b.dataset.m===MODE;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk});
+ [...chips.children].forEach(b=>{const on=MODE==='network'&&+b.dataset.l===LEVEL;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk});
+ document.getElementById('pN').classList.toggle('hide',MODE!=='neuron');document.getElementById('pK').classList.toggle('hide',MODE!=='network');document.getElementById('kcap').textContent=LV[LEVEL][2]}
+function colorEdges(){const e=ENV[envKey];edges.forEach(x=>x.mat.color.set(x.w>=0?e.acc:e.neg))}
+function applyEnv(){const e=ENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);document.body.style.setProperty('--acc',e.uiOn);const blend=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ bodyWire.forEach(m=>{m.material.color.set(e.dig);m.material.blending=blend});DIGS.forEach(d=>{d.uniforms.color.value.set(e.dig);d.blending=blend});
+ if(cloud){cloud.lm.blending=blend;cloud.base=new THREE.Color(e.dig)}
+ nodes.flat().forEach(n=>{n.mat.color.set(e.dig);n.gm.color.set(e.glow);n.gm.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending});colorEdges();
+ if(bio){bio.lm.color.set(e.dig);bio.sm.color.set(e.dig);bio.lm.blending=blend;bio.sm.blending=blend}
+ labels.forEach(l=>l.material.color.set(e.ink));if(pulses){pulses.mat.color.set(e.add?'#E0E7FF':e.acc);pulses.mat.blending=e.add?THREE.AdditiveBlending:THREE.NormalBlending}
+ document.getElementById('word').style.color=e.ink;document.getElementById('mode').style.color=e.ink;
+ bar.style.background=e.ui;[...bar.children].forEach((b,i)=>{const on=Object.keys(ENV)[i]===envKey;b.style.background=on?e.uiOn:'transparent';b.style.color=on?'#fff':e.uiInk});paint()}
+let T0=0,snap=true,lastSingle=-9,lastWave=-9,lastBio=-9;
+function restart(){T0=performance.now()/1000;MODE='network';LEVEL=0;cntCur=cntFrom=cntTo=62;cntText=null;paint();document.getElementById('word').style.opacity=0;document.getElementById('mode').classList.remove('on');if(pulses)pulses.list.length=0;snap=true;lastSingle=lastWave=lastBio=-9}
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.07,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+// ---------- signals ----------
+function fireSingle(now){const n=nodes[1][2];edges.filter(e=>e.input).forEach(e=>pulse([e.a.p,e.b.p],now,.55));
+ let z=n.b;edges.filter(e=>e.input).forEach(e=>z+=e.w*XIN[e.i]);n.act=sig(z);n.tAct=now+.55;nodes[0].forEach((m,i)=>{m.act=XIN[i];m.tAct=now});
+ const o=edges.find(e=>e.single&&e.l===1);pulse([o.a.p,o.b.p],now+.55,.55);document.getElementById('yv').textContent=sig(z).toFixed(2)}
+function fireNet(now){let a=nodes[0].map(()=>Math.random());nodes[0].forEach((n,i)=>{n.act=a[i];n.tAct=now});
+ for(let l=0;l<3;l++){const next=nodes[l+1].map((b,j)=>{let z=b.b;edges.filter(e=>e.l===l&&e.j===j).forEach(e=>z+=e.w*a[e.i]);return sig(z*2.2)});
+  edges.filter(e=>e.l===l).forEach(e=>{if(a[e.i]*Math.abs(e.w)>.12)pulse([e.a.p,e.b.p],now+l*.6,.6)});nodes[l+1].forEach((b,j)=>{b.act=next[j];b.tAct=now+(l+1)*.6});a=next}}
+function fireBio(now){bio.paths.filter(p=>p.type==='den'&&p.d0<.2).forEach(p=>{if(Math.random()<.6)pulse([...p.pts].reverse(),now,.7)});const ax=bio.paths.find(p=>p.type==='axon');pulse(ax.pts,now+.7,.7)}
+// ---------- loop ----------
+const clock=new THREE.Clock();const camT=new THREE.Vector3(),camTS=new THREE.Vector3();let camD=6.4,camDS=6.4;
+const sm={neuron:0,head:0};
+const W=v=>NG.localToWorld(v.clone());
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;DIGS.forEach(d=>d.uniforms.time.value=now);
+ if(!droid){R.render(S,cam);return}
+ const e=ENV[envKey],post=t>15.5;const k=1-Math.exp(-dt*3);
+ sm.neuron=lerp(sm.neuron,post&&MODE==='neuron'?1:0,k);sm.head=lerp(sm.head,post&&MODE==='network'&&LEVEL>0?1:0,k);
+ // camera path: body -> head -> neuron -> network
+ const A={t:new THREE.Vector3(0,1.02,0),d:6.4},Bh={t:H.clone(),d:.95},C={t:W(new THREE.Vector3(-.5,0,0)),d:.24},D={t:W(new THREE.Vector3(0,0,0)),d:.34};
+ const p1=seg(t,1.2,4),p2=seg(t,4,6.5),p3=seg(t,13,15.5);
+ camT.copy(A.t).lerp(Bh.t,p1).lerp(C.t,p2).lerp(D.t,p3);camD=Math.exp(lerp(lerp(lerp(Math.log(A.d),Math.log(Bh.d),p1),Math.log(C.d),p2),Math.log(D.d),p3));
+ if(post){camT.lerp(C.t,sm.neuron).lerp(Bh.t,sm.head);camD=Math.exp(lerp(lerp(Math.log(camD),Math.log(C.d),sm.neuron),Math.log(Bh.d),sm.head))}
+ if(snap){camTS.copy(camT);camDS=camD;snap=false}else{camTS.lerp(camT,.12);camDS=lerp(camDS,camD,.12)}
+ const orb=Math.sin(now*.12)*lerp(.06,.25,Math.min(1,(camDS-.2)/2));cam.position.set(camTS.x+Math.sin(orb)*camDS,camTS.y+.02*camDS,camTS.z+Math.cos(orb)*camDS);cam.lookAt(camTS);
+ // visibility
+ const body=post?.35*sm.head:seg(t,0,1.2)*(1-.65*p1)*(1-seg(t,4,5.2));
+ bodyWire.forEach(m=>m.material.opacity=m.userData.base*body*(e.add?1:1.4));bodyDig.uniforms.op.value=.9*body;
+ const cl=post?sm.head:seg(t,2,3.5)*(1-seg(t,4.2,5.6));
+ cloudDig.uniforms.op.value=cl*.9;const c=cloud.col,base=cloud.base,bgc=new THREE.Color(e.bg);
+ for(let i=0;i<cloud.n;i++){const f=.12+.88*Math.pow(Math.max(0,Math.sin(now*(1.3+cloud.ph[i]*2)+cloud.ph[i]*60)),10);const a=cl*f*(e.add?.8:.9);for(let q=0;q<2;q++){const o=(i*2+q)*4;c[o]=base.r;c[o+1]=base.g;c[o+2]=base.b;c[o+3]=a}}
+ cloud.ls.geometry.attributes.color.needsUpdate=true;
+ const bv=seg(t,4.4,6)*(1-seg(t,7.5,9.5));bio.lm.opacity=bv*(e.add?.55:.8);bio.sm.opacity=bv*(e.add?.35:.55);
+ const mk=seg(t,7.5,9.5);const art=post?(1-sm.head):seg(t,7.5,9.5);
+ // particles
+ if(Math.abs(mk-parts.lastK)>1e-4){const pa=parts.g.attributes.position;const v=new THREE.Vector3();for(let i=0;i<parts.A.length;i++){v.copy(parts.A[i]).lerp(parts.B[i],mk);pa.setXYZ(i,v.x,v.y,v.z)}pa.needsUpdate=true;parts.lastK=mk}
+ nDig.uniforms.op.value=Math.max(bv,art)*.95;
+ const net=post?(1-sm.head)*lerp(1,.1,sm.neuron):seg(t,13,15);netDig.uniforms.op.value=net*.8;
+ const lab=post?sm.neuron:seg(t,9.5,10.5)*(1-seg(t,13,14));labels.forEach(l=>l.material.opacity=0);
+ nodes.flat().forEach(n=>{const vis=n.single?art:net;n.mat.opacity=vis*(e.add?.6:.8);const g=now>=n.tAct?n.act*Math.exp(-(now-n.tAct)*2.2):0;n.gm.opacity=vis*(.12+.88*g)*(e.add?1:.7)});
+ edges.forEach(x=>{const vis=x.single?art:net;x.mat.opacity=vis*(.25+.45*Math.abs(x.w))});
+ // firing schedule
+ if(t>5&&t<9&&now-lastBio>1.5){lastBio=now;fireBio(now)}
+ const singleOn=(t>9.6&&t<13)||(post&&sm.neuron>.5);const netOn=(t>14&&!post)||(post&&MODE==='network'&&LEVEL===0);
+ if(singleOn&&now-lastSingle>1.3){lastSingle=now;fireSingle(now)}if(netOn&&now-lastWave>2.1){lastWave=now;fireNet(now)}
+ const pa=pulses.g.attributes.position;let n=0;pulses.list=pulses.list.filter(q=>now<q.t0+q.dur);
+ for(const q of pulses.list){if(now<q.t0||n>=pulses.N)continue;let d=(now-q.t0)/q.dur*q.L,i=1;while(i<q.cum.length-1&&d>q.cum[i])i++;const a=q.pts[i-1],b=q.pts[i];const u=(d-q.cum[i-1])/Math.max(1e-6,q.cum[i]-q.cum[i-1]);pa.setXYZ(n++,a.x+(b.x-a.x)*u,a.y+(b.y-a.y)*u,a.z+(b.z-a.z)*u)}
+ for(let i=n;i<pulses.N;i++)pa.setXYZ(i,0,-999,0);pa.needsUpdate=true;pulses.mat.opacity=Math.max(bv,art,net*.9);
+ // text + counter
+ document.getElementById('word').style.opacity=t>10?1:0;if(post)document.getElementById('mode').classList.add('on');
+ const ck=Math.min(1,(now-cntT0)/1.6);cntCur=Math.exp(lerp(Math.log(cntFrom),Math.log(cntTo),ease(ck)));document.getElementById('cnt').textContent=(cntText&&ck>=1)?cntText:Math.round(cntCur).toLocaleString('en-US');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>

@@ -1,0 +1,278 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Agentic AI — Live Concept</title>
+<!-- Android model: three.js examples (Xbot). -->
+<style>
+/* VOICE: same task, two behaviours
+   IDEA: the presenter types one task ("turn on the TV and watch anime"). Chatbot: close-up on the head, brain and mouth light up and it talks you through the steps. Agent: the camera pulls back, the digit silhouette becomes a real, dressed android, drops into a living room, picks up the remote, turns on the TV, finds the show, puts the remote down, takes the popcorn and walks to the viewer to offer it.
+   LAYOUT: head close-up right of centre with the answer card on the right; switch, task box and caption bottom-left; word top-left */
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;font:14px Inter,system-ui,sans-serif;transition:background .8s}
+#c{position:fixed;inset:0;width:100%;height:100%;display:block}
+.bar{position:fixed;top:16px;left:50%;transform:translateX(-50%);display:flex;gap:6px;padding:6px;border-radius:999px;backdrop-filter:blur(8px);z-index:5}
+.bar button,.pill button{font:600 13px Inter,sans-serif;border:0;border-radius:999px;padding:9px 16px;cursor:pointer;background:transparent;min-height:38px}
+.word{position:fixed;left:6vw;top:13vh;z-index:4;pointer-events:none;opacity:0;transition:opacity 1.4s}
+.word .eb{font:600 clamp(13px,1.1vw,17px) Inter,sans-serif;opacity:.7;margin-bottom:8px}
+.word .w{font:300 clamp(30px,3.6vw,60px)/1.04 Georgia,serif;letter-spacing:.04em}
+.word .l{font:italic 400 clamp(14px,1.25vw,20px)/1.4 Georgia,serif;margin-top:12px;opacity:.75;max-width:26ch}
+.mode{position:fixed;left:6vw;bottom:6vh;z-index:5;display:flex;flex-direction:column;gap:12px;opacity:0;transition:opacity 1s;pointer-events:none;max-width:min(420px,34vw)}
+.mode.on{opacity:1;pointer-events:auto}
+.pill{display:flex;flex-wrap:wrap;gap:4px;padding:5px;border-radius:22px;backdrop-filter:blur(8px);width:max-content;max-width:100%}
+.cap{font:italic 400 clamp(14px,1.1vw,17px)/1.45 Georgia,serif;opacity:.85}
+.tag{position:fixed;z-index:4;transform:translate(-50%,-100%);font:italic 400 clamp(13px,1.05vw,16px) Georgia,serif;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s;backdrop-filter:blur(6px)}
+.cnt{position:fixed;z-index:4;transform:translate(-50%,-100%);font:600 clamp(13px,1.05vw,16px) Inter,sans-serif;padding:6px 14px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s;backdrop-filter:blur(6px)}
+#now{position:fixed;z-index:4;transform:translate(-50%,-100%);font:italic 400 clamp(13px,1.05vw,16px) Georgia,serif;padding:5px 12px;border-radius:999px;white-space:nowrap;pointer-events:none;transition:opacity .4s;backdrop-filter:blur(6px)}
+#ask{display:flex;gap:6px;padding:5px;border-radius:14px;backdrop-filter:blur(8px)}
+#ask input{flex:1;min-width:0;border:0;background:transparent;font:400 15px Inter,sans-serif;padding:8px 10px;outline:none}
+#ask button{font:600 13px Inter,sans-serif;border:0;border-radius:10px;padding:8px 16px;color:#fff;cursor:pointer}
+#reply{position:fixed;right:3vw;top:15vh;width:min(420px,31vw);max-height:72vh;overflow:hidden;z-index:4;padding:18px 22px;border-radius:16px;backdrop-filter:blur(8px);opacity:0;transition:opacity .5s;font:400 clamp(14px,1.15vw,18px)/1.55 Georgia,serif}
+#reply .rh{font:600 13px Inter,sans-serif;opacity:.7;margin-bottom:8px}
+#reply .rq{margin-top:10px;font-style:italic}
+#ld{position:fixed;inset:0;display:grid;place-items:center;font-weight:600;opacity:.6}
+</style>
+</head>
+<body>
+<canvas id="c" aria-label="Type a task. A chatbot head explains the steps; an agent becomes a full body that goes into a living room and does the task itself"></canvas>
+<div class="tag" id="tag"></div><div id="reply"></div>
+<div class="bar" id="bar"></div>
+<div class="word" id="word"><div class="eb">The whole body</div><div class="w">AGENTIC<br>AI</div><div class="l">chatbot talks · agent acts</div></div>
+
+<div class="mode" id="mode">
+ <div class="pill" id="opt"></div>
+ <div id="ask"><input id="q" placeholder="Type a task…" autocomplete="off"><button id="go">Send</button></div>
+ <div class="cap" id="cap"></div>
+</div>
+<div id="ld">Loading…</div>
+<script type="importmap">{"imports":{"three":"https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.module.js","three/addons/":"https://cdn.jsdelivr.net/npm/three@0.160.0/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js';
+import {RoomEnvironment} from 'three/addons/environments/RoomEnvironment.js';
+
+{
+const ENV={
+ night:{n:'Night',bg:'#05070D',dig:'#A5B4FC',acc:'#818CF8',hot:'#F59E0B',glow:'#C7D2FE',ink:'#E2E8F0',ok:'#34D399',bad:'#F87171',card:'#111827',ui:'#0F172Acc',uiInk:'#E2E8F0',uiOn:'#6366F1',add:true},
+ studio:{n:'White studio',bg:'#F3F4F6',dig:'#4338CA',acc:'#4F46E5',hot:'#C2410C',glow:'#4F46E5',ink:'#111827',ok:'#047857',bad:'#B91C1C',card:'#FFFFFF',ui:'#FFFFFFcc',uiInk:'#111827',uiOn:'#111827',add:false},
+ leo:{n:"Leonardo's light",bg:'#EEE3CC',dig:'#6B4A2A',acc:'#8A5A2B',hot:'#9B2C2C',glow:'#B7791F',ink:'#3B2A1A',ok:'#3F6B3A',bad:'#9B2C2C',card:'#F7F0E1',ui:'#F7F0E1cc',uiInk:'#3B2A1A',uiOn:'#6B4A2A',add:false}};
+let envKey='night';
+const $=id=>document.getElementById(id);
+const R=new THREE.WebGLRenderer({canvas:$('c'),antialias:true});R.setPixelRatio(Math.min(devicePixelRatio,2));
+const S=new THREE.Scene();const cam=new THREE.PerspectiveCamera(24,1,.02,100);
+function atlas(){const c=document.createElement('canvas');c.width=640;c.height=64;const x=c.getContext('2d');x.fillStyle='#fff';x.font='bold 52px ui-monospace,Menlo,monospace';x.textAlign='center';x.textBaseline='middle';for(let i=0;i<10;i++)x.fillText(String(i),i*64+32,35);const t=new THREE.CanvasTexture(c);t.minFilter=THREE.LinearFilter;return t}
+const bodyDig=new THREE.ShaderMaterial({transparent:true,depthWrite:false,uniforms:{map:{value:atlas()},time:{value:0},color:{value:new THREE.Color()},size:{value:.01},op:{value:0}},
+ vertexShader:`attribute float seed;varying float vS;uniform float size;void main(){vS=seed;vec4 mv=modelViewMatrix*vec4(position,1.);gl_PointSize=min(size*(900./-mv.z),12.);gl_Position=projectionMatrix*mv;}`,
+ fragmentShader:`uniform sampler2D map;uniform float time;uniform vec3 color;uniform float op;varying float vS;void main(){float idx=floor(mod(vS*97.+floor(time*(2.+vS*6.)),10.));vec2 uv=vec2((idx+gl_PointCoord.x)/10.,1.-gl_PointCoord.y);float a=texture2D(map,uv).a;if(a<.15)discard;float tw=.55+.45*sin(time*3.+vS*40.);gl_FragColor=vec4(color,a*op*tw);}`});
+const seedAttr=n=>new THREE.Float32BufferAttribute(Float32Array.from({length:n},()=>Math.random()),1);
+function glowTex(){const c=document.createElement('canvas');c.width=c.height=64;const x=c.getContext('2d');const g=x.createRadialGradient(32,32,0,32,32,32);g.addColorStop(0,'rgba(255,255,255,1)');g.addColorStop(.35,'rgba(255,255,255,.5)');g.addColorStop(1,'rgba(255,255,255,0)');x.fillStyle=g;x.fillRect(0,0,64,64);return new THREE.CanvasTexture(c)}
+const GT=glowTex();
+const ease=x=>x<=0?0:x>=1?1:1-Math.pow(1-x,3),seg=(t,a,b)=>ease((t-a)/(b-a)),lerp=(a,b,k)=>a+(b-a)*k;
+const REG=[];const reg=(m,role,blend=true)=>{REG.push({m,role,blend});return m};
+const lineM=(role='dig')=>reg(new THREE.LineBasicMaterial({transparent:true,depthWrite:false,opacity:0}),role);
+const glowM=(role='hot')=>reg(new THREE.SpriteMaterial({map:GT,transparent:true,depthWrite:false,opacity:0}),role);
+function label(t,h,font,role='ink',w=1024){const c=document.createElement('canvas');c.width=w;c.height=128;const m=reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(c),transparent:true,depthWrite:false,opacity:0}),role,false);const o=new THREE.Mesh(new THREE.PlaneGeometry(h*w/128,h),m);o.userData={c,font,t:null,w};setLab(o,t);S.add(o);return o}
+function setLab(o,t){if(o.userData.t===t)return;o.userData.t=t;const {c,font,w}=o.userData;const x=c.getContext('2d');x.clearRect(0,0,w,128);x.fillStyle='#fff';x.font=font;x.textAlign='center';x.textBaseline='middle';x.fillText(t,w/2,66);o.material.map.needsUpdate=true}
+function frameRect(w,h,role='dig'){return new THREE.LineLoop(new THREE.BufferGeometry().setFromPoints([[-1,-1],[1,-1],[1,1],[-1,1]].map(([a,b])=>new THREE.Vector3(a*w/2,b*h/2,0))),lineM(role))}
+const loader=new GLTFLoader();
+const parse=f=>fetch(f).then(r=>{if(!r.ok)throw new Error('HTTP '+r.status);return r.text()}).then(t=>new Promise((res,rej)=>{const b=atob(t.trim());const u=new Uint8Array(b.length);for(let i=0;i<b.length;i++)u[i]=b.charCodeAt(i);loader.parse(u.buffer,'',res,rej)}));
+const bone=(o,n)=>{let f=null;o.traverse(b=>{if(!f&&b.isBone&&b.name.replace(/^mixamorig:?/,'')===n)f=b});return f};
+let droid=null,wire=[],READY=false,SAMPLES=[],bodyGeo=null;const X={};
+function aim(bn,child,target){bn.updateMatrixWorld(true);const a=bn.getWorldPosition(new THREE.Vector3()),c=child.getWorldPosition(new THREE.Vector3());const cur=c.sub(a).normalize(),want=target.clone().sub(a).normalize();const dq=new THREE.Quaternion().setFromUnitVectors(cur,want);
+ const wq=bn.getWorldQuaternion(new THREE.Quaternion());const pq=bn.parent.getWorldQuaternion(new THREE.Quaternion());bn.quaternion.copy(pq.invert().multiply(dq.multiply(wq)));bn.updateMatrixWorld(true)}
+function card(w,h,role='acc'){const cv=document.createElement('canvas');cv.width=1024;cv.height=Math.round(1024*h/w);const g=new THREE.Group();S.add(g);
+ const bg=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0}),'card',false));g.add(bg);const fr=frameRect(w,h,role);g.add(fr);
+ const tx=new THREE.Mesh(new THREE.PlaneGeometry(w,h),reg(new THREE.MeshBasicMaterial({map:new THREE.CanvasTexture(cv),transparent:true,depthWrite:false,opacity:0}),'ink',false));tx.position.z=.002;g.add(tx);return {g,bg,fr,tx,cv,key:''}}
+function drawLines(C,head,lines,fs=40,mono=false){const x=C.cv.getContext('2d');const W=C.cv.width,H2=C.cv.height;x.clearRect(0,0,W,H2);x.fillStyle='#fff';x.textBaseline='top';x.font='600 34px Inter,system-ui,sans-serif';x.globalAlpha=.6;x.fillText(head,44,34);x.globalAlpha=1;
+ let y=94;lines.forEach(l=>{x.globalAlpha=l.dim?.55:1;x.font=(l.mono||mono?'500 '+(fs-6)+'px ui-monospace,Menlo,monospace':'400 '+fs+'px Georgia,serif');x.fillText(l.t,44+(l.indent||0),y);y+=fs*1.35});x.globalAlpha=1;C.tx.material.map.needsUpdate=true}
+function setCard(C,o,e,role){C.bg.material.opacity=o*(e.add?.85:.95);C.fr.material.opacity=o*.85;C.tx.material.opacity=o;if(role)C.fr.material.color.set(e[role])}
+R.shadowMap.enabled=true;R.shadowMap.type=THREE.PCFSoftShadowMap;R.toneMapping=THREE.ACESFilmicToneMapping;R.localClippingEnabled=true;
+{const pm=new THREE.PMREMGenerator(R);S.environment=pm.fromScene(new RoomEnvironment(),.04).texture}
+let mixer=null,ACT={};const HOUSE={mats:[]};
+const S0=new THREE.Vector3(1.4,0,.9),S1=new THREE.Vector3(1.38,0,-.8),S2=new THREE.Vector3(.9,0,2.1);
+const TVP=new THREE.Vector3(-1.1,1.35,-2.95);
+const HENV={night:{wall:'#2a2e38',floor:'#7a6350',hemi:.35,sun:.5,lamp:14,win:'#0d1630',exp:1.05},studio:{wall:'#efece6',floor:'#c9a982',hemi:1.1,sun:2.6,lamp:3,win:'#cfe3f6',exp:1},leo:{wall:'#e2cfa9',floor:'#a17d56',hemi:.85,sun:2.2,lamp:8,win:'#f6cf98',exp:1}};
+function hM(p){const m=new THREE.MeshStandardMaterial(p);m.transparent=true;m.opacity=0;HOUSE.mats.push(m);return m}
+function box(w,h,d,m,x,y,z,par){const o=new THREE.Mesh(new THREE.BoxGeometry(w,h,d),m);o.position.set(x,y,z);o.castShadow=o.receiveShadow=true;(par||HOUSE.g).add(o);return o}
+function texCanvas(w,h,f){const c=document.createElement('canvas');c.width=w;c.height=h;f(c.getContext('2d'),w,h);const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=8;return t}
+const WOOD=texCanvas(1024,1024,(x,w,h)=>{for(let i=0;i<8;i++){const l=205+Math.random()*30;x.fillStyle=`rgb(${l},${l*.86|0},${l*.7|0})`;x.fillRect(0,i*128,w,128);for(let k=0;k<50;k++){x.strokeStyle=`rgba(80,50,30,${Math.random()*.08})`;x.beginPath();const y=i*128+Math.random()*128;x.moveTo(0,y);x.bezierCurveTo(300,y+Math.random()*8-4,700,y+Math.random()*8-4,w,y);x.stroke()}x.fillStyle='rgba(40,25,15,.35)';x.fillRect(0,i*128,w,2);x.fillRect(Math.random()*w,i*128,2,128)}});WOOD.wrapS=WOOD.wrapT=THREE.RepeatWrapping;WOOD.repeat.set(3,3);
+const STRIPE=texCanvas(256,64,(x,w,h)=>{for(let i=0;i<16;i++){x.fillStyle=i%2?'#ffffff':'#d62828';x.fillRect(i*16,0,16,h)}});
+// TV screen drawn every frame
+const TVC=document.createElement('canvas');TVC.width=768;TVC.height=432;const TVT=new THREE.CanvasTexture(TVC);TVT.colorSpace=THREE.SRGBColorSpace;
+function tvDraw(st,p,q,now){const x=TVC.getContext('2d'),W=768,H=432;x.fillStyle='#050608';x.fillRect(0,0,W,H);
+ if(st==='off'){}
+ else if(st==='boot'){x.fillStyle=`rgba(120,140,255,${p})`;x.font='700 64px Inter,sans-serif';x.textAlign='center';x.fillText('TV',W/2,H/2+20)}
+ else if(st==='search'||st==='pick'){x.fillStyle='#10131c';x.fillRect(0,0,W,H);x.fillStyle='#1f2433';x.fillRect(40,30,W-80,58);x.fillStyle='#fff';x.font='500 30px Inter,sans-serif';x.textAlign='left';const typed=q.slice(0,Math.ceil(q.length*Math.min(1,p*2.2)));x.fillText('⌕  '+typed+(Math.floor(now*3)%2?'|':''),62,70);
+  if(p>.45){const cols=['#e76f51','#2a9d8f','#e9c46a','#8d5bd6','#3a86ff','#ef476f'];for(let i=0;i<6;i++){const cx=40+(i%3)*236,cy=120+Math.floor(i/3)*150;x.fillStyle=cols[i];x.globalAlpha=Math.min(1,(p-.45)*4-i*.15);x.fillRect(cx,cy,220,130);x.globalAlpha=1;if(st==='pick'&&i===1){x.strokeStyle='#fff';x.lineWidth=8;x.strokeRect(cx-4,cy-4,228,138)}}}}
+ else if(st==='play'){const T=q.replace(/\s+season\s+(\d+).*$/i,''),SN=(q.match(/season\s+(\d+)/i)||[])[1];
+  const g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,'#1b0f3a');g.addColorStop(.45,'#7a2e5c');g.addColorStop(.75,'#f06a3a');g.addColorStop(1,'#ffc27a');x.fillStyle=g;x.fillRect(0,0,W,H);
+  const SX=575,SY=250;const sg=x.createRadialGradient(SX,SY,20,SX,SY,170);sg.addColorStop(0,'rgba(255,236,190,1)');sg.addColorStop(.35,'rgba(255,190,120,.85)');sg.addColorStop(1,'rgba(255,150,90,0)');x.fillStyle=sg;x.fillRect(0,0,W,H);
+  x.fillStyle='rgba(255,220,180,.22)';for(let i=0;i<4;i++){const cy=90+i*38,cx=((now*12*(1+i*.3))+i*220)%(W+300)-150;x.beginPath();x.ellipse(cx,cy,140,7,0,0,7);x.fill()}
+  for(let i=0;i<30;i++){x.fillStyle='rgba(255,255,255,'+(.3+.5*((i*7)%10)/10)+')';x.fillRect((i*97)%W,(i*53)%110,2,2)}
+  x.fillStyle='#120a1c';x.beginPath();x.moveTo(380,H);x.lineTo(440,350);x.lineTo(520,334);x.lineTo(640,330);x.lineTo(720,348);x.lineTo(W,372);x.lineTo(W,H);x.fill();
+  x.fillStyle='#1d1030';x.beginPath();x.moveTo(0,H);x.lineTo(0,380);for(let i=0;i<=8;i++)x.lineTo(i*55,380-Math.abs(Math.sin(i*1.3))*40);x.lineTo(440,H);x.fill();
+  // an original heroine: long coat, short bob, a scarf in the wind, a lantern
+  const fx=575,fy=332,w=Math.sin(now*2.2);x.fillStyle='#0d0716';
+  x.fillRect(fx-9,fy-34,6,34);x.fillRect(fx+3,fy-34,6,34);
+  x.beginPath();x.moveTo(fx-13,fy-86);x.lineTo(fx+13,fy-86);x.lineTo(fx+20+w*2,fy-30);x.lineTo(fx-18,fy-30);x.fill();
+  x.beginPath();x.arc(fx,fy-100,12,0,7);x.fill();x.beginPath();x.moveTo(fx-14,fy-104);x.quadraticCurveTo(fx,fy-122,fx+14,fy-104);x.lineTo(fx+15+w,fy-92);x.lineTo(fx-15,fy-92);x.fill();
+  x.strokeStyle='#0d0716';x.lineWidth=7;x.lineCap='round';x.beginPath();x.moveTo(fx-11,fy-80);x.lineTo(fx-20,fy-52);x.stroke();x.beginPath();x.moveTo(fx+11,fy-80);x.lineTo(fx+24,fy-56);x.stroke();
+  x.lineWidth=8;x.strokeStyle='#c0392b';x.beginPath();x.moveTo(fx+4,fy-88);for(let k=1;k<=10;k++)x.lineTo(fx+4+k*9,fy-88+Math.sin(now*5-k*.8)*(2+k*.9)+k*1.2);x.stroke();
+  x.lineWidth=2;x.strokeStyle='#0d0716';x.beginPath();x.moveTo(fx+24,fy-56);x.lineTo(fx+26,fy-44);x.stroke();
+  const lg=x.createRadialGradient(fx+26,fy-36,2,fx+26,fy-36,30);lg.addColorStop(0,'rgba(255,230,150,1)');lg.addColorStop(1,'rgba(255,200,100,0)');x.fillStyle=lg;x.fillRect(fx-10,fy-70,72,70);x.fillStyle='#ffe9a8';x.fillRect(fx+21,fy-44,10,13);
+  for(let i=0;i<36;i++){x.fillStyle=`rgba(255,${170+i*2},110,${.35+.5*((i*37)%10)/10})`;const px=(i*131+now*28*(1+i%3))%W,py=H-((i*71+now*36*(1+i%2))%H);x.fillRect(px,py,2,2)}
+  const sh=x.createLinearGradient(0,0,W*.55,0);sh.addColorStop(0,'rgba(10,5,20,.75)');sh.addColorStop(1,'rgba(10,5,20,0)');x.fillStyle=sh;x.fillRect(0,0,W*.55,H);
+  x.textAlign='left';x.fillStyle='rgba(255,255,255,.7)';x.font='600 18px Inter,sans-serif';x.fillText('NOW STREAMING',46,120);
+  x.fillStyle='#ffffff';x.font='800 '+(T.length>10?64:92)+'px Inter,sans-serif';x.fillText(T.toUpperCase(),40,210);
+  if(SN){x.fillStyle='#ffb070';x.font='700 30px Inter,sans-serif';x.fillText('SEASON '+SN,46,256)}
+  x.fillStyle='rgba(0,0,0,.4)';x.fillRect(0,H-46,W,46);x.fillStyle='#ffb070';x.fillRect(0,H-46,W*((now*.02)%1),3);x.fillStyle='#fff';x.font='500 22px Inter,sans-serif';x.fillText('▶  Episode 1',24,H-16)}
+ TVT.needsUpdate=true}
+function buildHouse(){HOUSE.g=new THREE.Group();S.add(HOUSE.g);
+ HOUSE.floorM=hM({map:WOOD,roughness:.55});const fl=new THREE.Mesh(new THREE.PlaneGeometry(9,8),HOUSE.floorM);fl.rotation.x=-Math.PI/2;fl.position.set(0,0,.5);fl.receiveShadow=true;HOUSE.g.add(fl);
+ HOUSE.wallM=hM({roughness:.92});box(9,3.2,.1,HOUSE.wallM,0,1.6,-3.1);box(.1,3.2,8,HOUSE.wallM,-3.6,1.6,.5);
+ HOUSE.winM=hM({color:'#000',emissive:'#ffffff',roughness:1});const wn=new THREE.Mesh(new THREE.PlaneGeometry(1.5,1.4),HOUSE.winM);wn.position.set(1.7,1.75,-3.04);HOUSE.g.add(wn);
+ const fr=hM({color:'#f4f1ea',roughness:.5});box(1.6,.06,.08,fr,1.7,2.47,-3.02);box(1.6,.06,.08,fr,1.7,1.03,-3.02);box(.06,1.5,.08,fr,.92,1.75,-3.02);box(.06,1.5,.08,fr,2.48,1.75,-3.02);box(.04,1.4,.06,fr,1.7,1.75,-3.02);
+ const dk=hM({color:'#1a1c20',roughness:.35,metalness:.6}),oak=hM({color:'#8a6440',roughness:.5}),wh=hM({color:'#e8e4dc',roughness:.6});
+ // TV + cabinet
+ box(1.9,.5,.45,oak,TVP.x,.25,-2.8);box(1.74,1.0,.06,dk,TVP.x,TVP.y,-3.0);
+ HOUSE.tv=new THREE.Mesh(new THREE.PlaneGeometry(1.64,.92),new THREE.MeshBasicMaterial({map:TVT,toneMapped:false,transparent:true,opacity:0}));HOUSE.tv.position.set(TVP.x,TVP.y,-2.965);HOUSE.g.add(HOUSE.tv);
+ // coffee table, remote, popcorn
+ box(1.15,.05,.6,oak,.55,.42,-.9);[[-.5,-.24],[.5,-.24],[-.5,.24],[.5,.24]].forEach(([a,b])=>box(.05,.4,.05,dk,.55+a,.2,-.9+b));
+ HOUSE.remote=new THREE.Group();box(.06,.025,.19,dk,0,0,0,HOUSE.remote);const btn=new THREE.Mesh(new THREE.CylinderGeometry(.008,.008,.006,10),hM({color:'#d62828',emissive:'#d62828',emissiveIntensity:.6}));btn.position.set(0,.015,-.06);HOUSE.remote.add(btn);HOUSE.remote.position.set(.98,.458,-.78);HOUSE.remote.rotation.y=.4;HOUSE.g.add(HOUSE.remote);
+ HOUSE.pop=new THREE.Group();const bowl=new THREE.Mesh(new THREE.CylinderGeometry(.12,.085,.12,28,1,true),hM({map:STRIPE,roughness:.6,side:THREE.DoubleSide}));bowl.castShadow=true;HOUSE.pop.add(bowl);const bb=new THREE.Mesh(new THREE.CircleGeometry(.085,24),hM({color:'#d62828'}));bb.rotation.x=-Math.PI/2;bb.position.y=-.06;HOUSE.pop.add(bb);
+ const corn=hM({color:'#fff3cf',roughness:.9});for(let i=0;i<46;i++){const c=new THREE.Mesh(new THREE.IcosahedronGeometry(.022+Math.random()*.01,0),corn);const a=Math.random()*6.283,r=Math.random()*.1;c.position.set(Math.cos(a)*r,.05+Math.random()*.05-r*.3,Math.sin(a)*r);c.rotation.set(Math.random()*3,Math.random()*3,0);HOUSE.pop.add(c)}
+ HOUSE.pop.position.set(.78,.51,-1.02);HOUSE.g.add(HOUSE.pop);
+ // sofa, rug, lamp, plant, shelf
+ const so=hM({color:'#6b7a8f',roughness:.9});const sofa=new THREE.Group();sofa.position.set(2.75,0,-.6);sofa.rotation.y=-Math.PI/2;HOUSE.g.add(sofa);box(2.0,.42,.85,so,0,.21,0,sofa);box(2.0,.5,.2,so,0,.65,-.33,sofa);box(.2,.3,.85,so,-.9,.55,0,sofa);box(.2,.3,.85,so,.9,.55,0,sofa);
+ const rug=new THREE.Mesh(new THREE.PlaneGeometry(3,2),hM({color:'#b9a38a',roughness:1}));rug.rotation.x=-Math.PI/2;rug.position.set(.4,.004,-.8);rug.receiveShadow=true;HOUSE.g.add(rug);HOUSE.rugM=rug.material;
+ box(.04,1.6,.04,dk,2.9,.8,-2.6);const shade=new THREE.Mesh(new THREE.CylinderGeometry(.16,.24,.3,24,1,true),hM({color:'#f3e3c3',emissive:'#ffcf8a',emissiveIntensity:.4,side:THREE.DoubleSide}));shade.position.set(2.9,1.7,-2.6);HOUSE.g.add(shade);
+ const pot=new THREE.Mesh(new THREE.CylinderGeometry(.2,.16,.4,24),wh);pot.position.set(-2.9,.2,-2.6);pot.castShadow=true;HOUSE.g.add(pot);const lf=hM({color:'#3f7a45',roughness:.6});for(let i=0;i<20;i++){const l=new THREE.Mesh(new THREE.SphereGeometry(.15,10,8),lf);const a=i/20*6.283;l.scale.set(.3,1.3,.1);l.position.set(-2.9+Math.cos(a)*.13,.6+Math.random()*.5,-2.6+Math.sin(a)*.13);l.rotation.set(Math.sin(a)*.6,a,Math.cos(a)*.6);l.castShadow=true;HOUSE.g.add(l)}
+ box(1.2,.03,.25,oak,-2.0,1.9,-2.95);[0,1,2,3,4,5,6].forEach(i=>box(.05,.24+(i%3)*.04,.18,hM({color:['#7c3a2d','#2f4d6b','#c9a24a','#3d5c45'][i%4],roughness:.7}),-2.45+i*.08,2.04+(i%3)*.02,-2.95));
+ // lights
+ HOUSE.hemi=new THREE.HemisphereLight('#fff','#5a4a3a',1);S.add(HOUSE.hemi);
+ HOUSE.sun=new THREE.DirectionalLight('#fff4e2',2);HOUSE.sun.position.set(3,5,-5);HOUSE.sun.castShadow=true;HOUSE.sun.shadow.mapSize.set(2048,2048);Object.assign(HOUSE.sun.shadow.camera,{left:-5,right:5,top:5,bottom:-3,near:1,far:20});HOUSE.sun.shadow.bias=-.0004;HOUSE.sun.shadow.normalBias=.02;S.add(HOUSE.sun);
+ HOUSE.lamp=new THREE.PointLight('#ffcf8a',8,7,2);HOUSE.lamp.position.set(2.9,1.75,-2.5);HOUSE.lamp.castShadow=true;S.add(HOUSE.lamp);
+ HOUSE.tvL=new THREE.PointLight('#8a7dff',0,5,2);HOUSE.tvL.position.set(TVP.x,TVP.y,-2.5);S.add(HOUSE.tvL);
+ HOUSE.key=new THREE.DirectionalLight('#ffffff',1.2);HOUSE.key.position.set(2,3,6);S.add(HOUSE.key)}
+// clothes: colour each vertex by the bone it follows most
+function dress(m){const si=m.geometry.attributes.skinIndex,sw=m.geometry.attributes.skinWeight,bones=m.skeleton.bones,n=si.count;const col=new Float32Array(n*3);const joint=/Joints/i.test(m.name);
+ const C={shirt:new THREE.Color('#2f6e8f'),pants:new THREE.Color('#2b2f38'),shoe:new THREE.Color('#141414'),skin:new THREE.Color(joint?'#2a2d33':'#eef0f3')};
+ for(let i=0;i<n;i++){let bi=0,bw=-1;for(let k=0;k<4;k++){const w=sw.getComponent(i,k);if(w>bw){bw=w;bi=si.getComponent(i,k)}}const nm=bones[bi].name;
+  let c=/Hand|Head|Neck/.test(nm)?C.skin:/Foot|Toe/.test(nm)?C.shoe:/UpLeg|Leg/.test(nm)?C.pants:/Hips/.test(nm)?C.pants:C.shirt;if(joint&&c!==C.skin)c=c.clone().multiplyScalar(.7);col[i*3]=c.r;col[i*3+1]=c.g;col[i*3+2]=c.b}
+ m.geometry.setAttribute('color',new THREE.BufferAttribute(col,3));
+ return new THREE.MeshPhysicalMaterial({vertexColors:true,roughness:joint?.35:.62,metalness:joint?.5:0,clearcoat:joint?.4:.15,sheen:.4,sheenColor:new THREE.Color('#ffffff'),clippingPlanes:[X.clipSolid]})}
+Promise.all([parse('Xbot.txt'),parse('Brain.txt')]).then(([g,bg])=>{$('ld').remove();const d=g.scene;droid=d;d.updateMatrixWorld(true);const bb=new THREE.Box3();d.traverse(m=>{if(m.isSkinnedMesh){m.computeBoundingBox();bb.union(m.boundingBox.clone().applyMatrix4(m.matrixWorld))}});
+ const s=1.8/(bb.max.y-bb.min.y);d.scale.multiplyScalar(s);X.baseY=-bb.min.y*s;d.position.set(S0.x,X.baseY,S0.z);S.add(d);
+ mixer=new THREE.AnimationMixer(d);const clip=n=>g.animations.find(c=>c.name===n);ACT.idle=mixer.clipAction(clip('idle'));ACT.walk=mixer.clipAction(clip('walk'));
+ Object.values(ACT).forEach(a=>{a.play();a.setEffectiveWeight(0)});ACT.idle.setEffectiveWeight(1);mixer.update(0);d.updateMatrixWorld(true);
+ X.clipSolid=new THREE.Plane(new THREE.Vector3(0,-1,0),-99);X.clipWire=new THREE.Plane(new THREE.Vector3(0,1,0),99);
+ const sk=[];d.traverse(m=>{if(m.isSkinnedMesh)sk.push(m)});
+ sk.forEach(m=>{m.material=dress(m);m.castShadow=true;m.frustumCulled=false;
+  const w=new THREE.SkinnedMesh(m.geometry,new THREE.MeshBasicMaterial({wireframe:true,transparent:true,depthWrite:false,opacity:0,clippingPlanes:[X.clipWire],toneMapped:false}));w.bind(m.skeleton,m.bindMatrix);w.userData.base=/Joints/i.test(m.name)?.14:.08;w.frustumCulled=false;m.parent.add(w);wire.push(w);
+  const n=m.geometry.attributes.position.count,st=Math.max(1,Math.floor(n/1500));for(let i=0;i<n;i+=st)SAMPLES.push([m,i])});
+ bodyGeo=new THREE.BufferGeometry();bodyGeo.setAttribute('position',new THREE.Float32BufferAttribute(new Float32Array(SAMPLES.length*3),3));bodyGeo.setAttribute('seed',seedAttr(SAMPLES.length));const bp=new THREE.Points(bodyGeo,bodyDig);bp.frustumCulled=false;S.add(bp);
+ X.b={};['Head','HeadTop_End','Neck','Spine2','RightArm','RightForeArm','RightHand','LeftArm','LeftForeArm','LeftHand'].forEach(n=>X.b[n]=bone(d,n));X.q0=X.b.Head.getWorldQuaternion(new THREE.Quaternion()).invert();
+ // the brain inside the head, as digits
+ {bg.scene.updateMatrixWorld(true);const all=[];bg.scene.traverse(o=>{if(!o.isMesh)return;const pa=o.geometry.attributes.position,v=new THREE.Vector3();for(let i=0;i<pa.count;i++)all.push(v.fromBufferAttribute(pa,i).applyMatrix4(o.matrixWorld).clone())});const b3=new THREE.Box3().setFromPoints(all),c=b3.getCenter(new THREE.Vector3()),sz=b3.getSize(new THREE.Vector3());const k=.17/Math.max(sz.x,sz.y,sz.z);const pts=[];const st=Math.max(1,all.length/2500);for(let i=0;i<all.length;i+=st)pts.push(all[Math.floor(i)].clone().sub(c).multiplyScalar(k));
+  const gg=new THREE.BufferGeometry().setFromPoints(pts);gg.setAttribute('seed',seedAttr(pts.length));X.brainM=bodyDig.clone();X.brainM.uniforms.map.value=bodyDig.uniforms.map.value;X.brainM.uniforms.size.value=.006;X.brain=new THREE.Points(gg,X.brainM);X.brain.frustumCulled=false;S.add(X.brain)}
+ // the mouth: sound waves
+ X.waves=[0,1,2].map(i=>{const l=new THREE.Line(new THREE.BufferGeometry().setFromPoints(Array.from({length:40},(_,j)=>{const a=j/39*6.283;return new THREE.Vector3(Math.cos(a),Math.sin(a)*.7,0)})),lineM('hot'));S.add(l);return l});
+ X.mouthG=new THREE.Sprite(glowM('hot'));X.mouthG.scale.setScalar(.2);S.add(X.mouthG);X.brainG=new THREE.Sprite(glowM('hot'));X.brainG.scale.setScalar(.45);S.add(X.brainG);
+ X.scan=new THREE.Mesh(new THREE.TorusGeometry(.42,.006,8,80),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0,toneMapped:false}),'hot'));X.scan.rotation.x=Math.PI/2;S.add(X.scan);
+ X.dust=new THREE.Mesh(new THREE.RingGeometry(.3,.36,64),reg(new THREE.MeshBasicMaterial({transparent:true,depthWrite:false,opacity:0,toneMapped:false,side:THREE.DoubleSide}),'glow'));X.dust.rotation.x=-Math.PI/2;X.dust.position.set(S0.x,.01,S0.z);S.add(X.dust);
+ buildHouse();applyEnv();restart();READY=true}).catch(e=>{$('ld').textContent='Could not load the 3D model: '+(e&&e.message||e)});
+function updBody(){const v=new THREE.Vector3(),pa=bodyGeo.attributes.position;SAMPLES.forEach(([m,i],j)=>{m.getVertexPosition(i,v);v.applyMatrix4(m.matrixWorld);pa.setXYZ(j,v.x,v.y,v.z)});pa.needsUpdate=true}
+const WP=b=>b.getWorldPosition(new THREE.Vector3());
+// ---------- UI ----------
+const bar=$('bar');Object.entries(ENV).forEach(([k,e])=>{const b=document.createElement('button');b.textContent=e.n;b.onclick=()=>{envKey=k;applyEnv()};bar.appendChild(b)});
+{const r=document.createElement('button');r.textContent='Replay ↻';r.onclick=()=>restart();bar.appendChild(r)}
+let OPT=0,SENT=null,sentT=0,QUERY='',T0=0;
+function paint(){const e=ENV[envKey];const o=$('opt');o.innerHTML='';['Chatbot','Agent'].forEach((n,i)=>{const b=document.createElement('button');b.textContent=n;b.onclick=()=>{OPT=i;SENT=null;resetHouse();$('reply').style.opacity=0;paint()};b.style.background=i===OPT?e.uiOn:'transparent';b.style.color=i===OPT?'#fff':e.uiInk;o.appendChild(b)});o.style.background=e.ui;
+ $('cap').textContent=OPT===0?'Same task, two behaviours. A chatbot thinks and talks: it tells you what to do.':'An agent gets the whole body: it goes and does the task, step by step, until it is done.';
+ const a=$('ask');a.style.background=e.ui;a.style.color=e.ink;$('q').style.color=e.ink;$('go').style.background=e.uiOn;$('reply').style.background=e.ui;$('reply').style.color=e.ink;$('tag').style.background=e.ui}
+function applyEnv(){const e=ENV[envKey],h=HENV[envKey];document.body.style.background=e.bg;R.setClearColor(e.bg);const b=e.add?THREE.AdditiveBlending:THREE.NormalBlending;
+ bodyDig.uniforms.color.value.set(e.dig);bodyDig.blending=b;if(X.brainM){X.brainM.blending=b;X.brainM.needsUpdate=true}wire.forEach(m=>{m.material.color.set(e.dig);m.material.blending=b});REG.forEach(({m,role,blend})=>{m.color.set(e[role]||e.acc);if(blend)m.blending=b;m.needsUpdate=true});
+ if(HOUSE.g){HOUSE.wallM.color.set(h.wall);HOUSE.floorM.color.set(h.floor);HOUSE.winM.emissive.set(h.win);R.toneMappingExposure=h.exp}
+ $('word').style.color=e.ink;$('mode').style.color=e.ink;bar.style.background=e.ui;[...bar.children].forEach((x,i)=>{const on=Object.keys(ENV)[i]===envKey;x.style.background=on?e.uiOn:'transparent';x.style.color=on?'#fff':e.uiInk});paint()}
+const REM0={p:new THREE.Vector3(.98,.458,-.78),ry:.4},POP0={p:new THREE.Vector3(.78,.51,-1.02)};
+function resetHouse(){if(!HOUSE.g)return;[HOUSE.remote,HOUSE.pop].forEach(o=>HOUSE.g.attach(o));HOUSE.remote.position.copy(REM0.p);HOUSE.remote.rotation.set(0,REM0.ry,0);HOUSE.pop.position.copy(POP0.p);HOUSE.pop.rotation.set(0,0,0);X.held=null;X.remDown=false;X.offer=false}
+function restart(){T0=performance.now()/1000;OPT=0;SENT=null;resetHouse();$('q').value='';$('reply').style.opacity=0;$('reply').innerHTML='';paint();$('word').style.opacity=0;$('mode').classList.remove('on')}
+function resize(){const w=innerWidth,h=innerHeight;R.setSize(w,h,false);cam.aspect=w/h;if(w>900)cam.setViewOffset(w,h,-w*.1,0,w,h);else cam.clearViewOffset();cam.updateProjectionMatrix()}addEventListener('resize',resize);resize();
+function parseQ(q){q=q.replace(/[.!?]+$/,'').trim();let m=q.match(/(?:watch|see|play|put on|turn on)\s+(.+)$/i);let what=m?m[1]:q;what=what.replace(/^(the TV and watch|tv and watch)\s+/i,'').replace(/^(an?|the|some)\s+/i,'');
+ const sm=what.match(/^(.*?)\s*(?:,\s*)?season\s*(\d+)(?:\s*(?:episode|ep)\s*(\d+))?/i);let title=what,season=null,ep=null;if(sm){title=sm[1].trim();season=sm[2];ep=sm[3]||null}
+ title=title.replace(/\s+(on|in)\s+(the\s+)?tv$/i,'').trim()||'anime';title=title.charAt(0).toUpperCase()+title.slice(1);const generic=/^(anime|Anime|cartoons?|a film|films?|movies?|a movie|series|news|music|football)$/i.test(title);return {title,season,ep,generic}}
+function keyword(q){const P=parseQ(q);return P.title+(P.season?' season '+P.season:'')}
+function chatLines(q){const P=parseQ(q);const T=P.generic?'“'+P.title+'”':'“'+P.title+'”';const L=['Sure! Here is how to do it:','1. Take the remote control.','2. Turn on the TV with the power button.','3. Open your streaming app and search for '+T+'.'];
+ if(P.season)L.push('4. Choose Season '+P.season+(P.ep?', episode '+P.ep:'')+' and press play.');else L.push('4. Pick an episode and press play.');L.push((P.season?'5':'5')+'. Tip: it is even better with headphones and some popcorn.');
+ L.push(P.ep?'Enjoy the episode!':P.season&&!P.ep?'Which episode of Season '+P.season+' would you like to start from?':P.generic?'Which '+P.title+' would you like to watch?':'Do you want to start from the first episode?');return L}
+function send(){const q=$('q').value.trim()||'I want to turn on the TV and watch anime';QUERY=q;SENT=OPT===0?'chat':'agent';sentT=performance.now()/1000;resetHouse();$('reply').innerHTML='';$('reply').style.opacity=SENT==='chat'?1:0;X.chatKey=''}
+$('go').onclick=send;window.__seek=v=>{sentT-=v};window.__dbg=()=>JSON.stringify({pop:HOUSE.pop.getWorldPosition(new THREE.Vector3()),held:X.held,offer:X.offer,par:HOUSE.pop.parent&&HOUSE.pop.parent.name,vis:HOUSE.pop.visible,rob:droid.position});$('q').addEventListener('keydown',ev=>{if(ev.key==='Enter')send()});
+const clock=new THREE.Clock();const Q1=new THREE.Quaternion(),Q2=new THREE.Quaternion();let PX=S0.clone(),ROT=0,WALK=0,RR=0,RL=0,LOOK=0,LIFT=0;
+function blendAim(b,c,target,w){if(w<.01)return;Q1.copy(b.quaternion);aim(b,c,target);Q2.copy(b.quaternion);b.quaternion.slerpQuaternions(Q1,Q2,w);b.updateMatrixWorld(true)}
+function arm(side,target,w){blendAim(X.b[side+'Arm'],X.b[side+'ForeArm'],target,w);blendAim(X.b[side+'ForeArm'],X.b[side+'Hand'],target,w)}
+const angTo=(a,b)=>Math.atan2(b.x-a.x,b.z-a.z);const lerpAng=(a,b,k)=>{let d=b-a;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;return a+d*k};
+const ROT_TV=angTo(S1,TVP),ROT_S2=angTo(S1,S2);const BOWL_OFF=S2.clone().add(new THREE.Vector3(0,1.2,.5)),OFFER_R=BOWL_OFF.clone().add(new THREE.Vector3(-.14,-.02,0)),OFFER_L=BOWL_OFF.clone().add(new THREE.Vector3(.14,-.02,0)),OFFER=OFFER_R;
+function loop(){requestAnimationFrame(loop);const dt=Math.min(clock.getDelta(),.05),now=performance.now()/1000,t=now-T0;bodyDig.uniforms.time.value=now;if(X.brainM)X.brainM.uniforms.time.value=now;
+ if(!READY){R.render(S,cam);return}const e=ENV[envKey];const st=now-sentT;const intro=seg(t,.1,1.2);
+ const AG=SENT==='agent',CH=SENT==='chat';const ta=AG?st:-1;
+ // ---- agent choreography
+ let tgt=S0.clone(),rot=0,walking=false,rr=0,rl=0,armT=null,lookT=null,tag='',tvS='off',tvP=0;
+ if(AG){
+  if(ta<3.8){tag=ta<.8?'on it':ta<2.9?'getting a body':'into the room'}
+  else if(ta<6){walking=true;const u=(ta-3.8)/2.2;tgt=S0.clone().lerp(S1,u);rot=angTo(S0,S1);tag='finding the remote'}
+  else{tgt=S1.clone();
+   if(ta<6.6){rot=-Math.PI/2;tag='finding the remote'}
+   else if(ta<7.6){rot=-Math.PI/2;rr=.95;armT=REM0.p;lookT=REM0.p;tag='picking up the remote';if(ta>7.25&&!X.held){X.b.RightHand.attach(HOUSE.remote);X.held='remote'}}
+   else if(ta<8.3){rot=ROT_TV;tag='turning on the TV';lookT=TVP}
+   else if(ta<12.6){rot=ROT_TV;rr=.9;armT=TVP;lookT=TVP;tag=ta<9.6?'turning on the TV':ta<11.6?'searching: '+parseQ(QUERY).title:ta<12.2?'found it':'playing'}
+   else if(ta<13.8){rot=-Math.PI/2;rr=.95;armT=new THREE.Vector3(1.0,.47,-.72);lookT=armT;tag='putting the remote down';if(ta>13.5&&X.held==='remote'){HOUSE.g.attach(HOUSE.remote);X.held=null;X.remDown=true}}
+   else if(ta<14.8){rot=-Math.PI/2;rr=.95;armT=POP0.p;lookT=POP0.p;tag='taking the popcorn';if(ta>14.4&&!X.held){X.b.RightHand.attach(HOUSE.pop);X.held='pop'}}
+   else if(ta<15.4){rot=ROT_S2;tag='coming to you'}
+   else if(ta<17.6){walking=true;const u=(ta-15.4)/2.2;tgt=S1.clone().lerp(S2,u);rot=ROT_S2;tag='coming to you'}
+   else{tgt=S2.clone();rot=0;rr=1;rl=1;armT=OFFER_R;X.offer=true;lookT=cam.position.clone();tag='popcorn for you · enjoy'}}
+  if(ta>=9)tvS=ta<9.6?'boot':ta<11.6?'search':ta<12.2?'pick':'play';tvP=ta<9.6?seg(ta,9,9.5):ta<11.6?(ta-9.6)/2:1}
+ if(X.offer&&X.held==='pop'){HOUSE.g.attach(HOUSE.pop);X.held='offer'}if(X.held==='offer'){HOUSE.pop.position.lerp(BOWL_OFF,.12);HOUSE.pop.quaternion.slerp(new THREE.Quaternion(),.15)}
+ if(X.held&&X.held!=='offer'){const hb=X.b.RightHand;const ob=X.held==='remote'?HOUSE.remote:HOUSE.pop;const ws=hb.getWorldScale(new THREE.Vector3()).x;ob.position.lerp(new THREE.Vector3(0,(X.held==='pop'?.1:.07)/ws,(X.held==='pop'?.03:0)/ws),.25);if(X.held==='pop'){const pq=hb.getWorldQuaternion(new THREE.Quaternion()).invert();ob.quaternion.copy(pq.multiply(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,ROT,0))))}}
+ if(X.remDown){HOUSE.remote.position.lerp(new THREE.Vector3(1.0,.458,-.72),.2);HOUSE.remote.quaternion.slerp(new THREE.Quaternion().setFromEuler(new THREE.Euler(0,.4,0)),.2)}
+ // body movement
+ const fall=AG?seg(ta,2.8,3.25):0;LIFT=AG&&ta<3.25?.5*seg(ta,.4,1.6)*(1-fall*fall):0;const land=AG&&ta>3.25?Math.max(0,1-(ta-3.25)/.5):0;
+ PX.lerp(tgt,walking?1:1-Math.exp(-dt*4));ROT=lerpAng(ROT,rot,1-Math.exp(-dt*(walking?8:5)));WALK=lerp(WALK,walking?1:0,1-Math.exp(-dt*7));ACT.walk.setEffectiveWeight(WALK);ACT.idle.setEffectiveWeight(1-WALK);
+ droid.position.set(PX.x,X.baseY+LIFT,PX.z);droid.rotation.y=ROT;mixer.update(dt);droid.updateMatrixWorld(true);
+ RR=lerp(RR,rr,1-Math.exp(-dt*5));RL=lerp(RL,rl,1-Math.exp(-dt*5));if(armT){X.lastArm=armT.clone()}if(RR>.02)arm('Right',X.lastArm||OFFER,RR);if(RL>.02)arm('Left',OFFER_L,RL);
+ LOOK=lerp(LOOK,lookT?.7:0,1-Math.exp(-dt*4));if(lookT)X.lastLook=lookT.clone();if(LOOK>.02){const hp=WP(X.b.Head);blendAim(X.b.Head,X.b.HeadTop_End,hp.clone().add(new THREE.Vector3(0,.2,0)).add(X.lastLook.clone().sub(hp).normalize().multiplyScalar(.06)),LOOK)}
+ droid.updateMatrixWorld(true);wire.forEach(m=>m.skeleton.update());updBody();
+ // silhouette -> dressed, real body
+ const scan=AG?Math.min(1,Math.max(0,(ta-.8)/2)):0;const real=AG&&scan>=1;const hY=LIFT-.02+scan*1.9;
+ X.clipSolid.constant=real?99:AG&&scan>0?hY:-99;X.clipWire.constant=AG&&scan>0?-hY:99;
+ wire.forEach(m=>m.material.opacity=m.userData.base*intro*(e.add?1:1.4)*(1-scan));bodyDig.uniforms.op.value=intro*.6*(1-seg(scan,0,.9));
+ X.scan.position.set(PX.x,hY,PX.z);X.scan.material.opacity=scan>0&&scan<1?.9:0;
+ X.dust.material.opacity=land*.8;X.dust.scale.setScalar(1+(1-land)*4);
+ // the house appears
+ const hf=AG?seg(ta,2.6,3.6):0;HOUSE.mats.forEach(m=>{m.opacity=hf;const tr=hf<.999;if(m.transparent!==tr){m.transparent=tr;m.needsUpdate=true}});HOUSE.tv.material.opacity=hf;
+ const h=HENV[envKey];HOUSE.hemi.intensity=h.hemi*hf;HOUSE.sun.intensity=h.sun*hf;HOUSE.lamp.intensity=h.lamp*hf;HOUSE.key.intensity=lerp(1.4,.5,hf);HOUSE.tvL.intensity=tvS==='play'?6:tvS==='off'?0:3;
+ tvDraw(tvS,tvP,keyword(QUERY),now);
+ // head close-up: brain and mouth
+ const head=WP(X.b.Head);const hq=X.b.Head.getWorldQuaternion(new THREE.Quaternion()).multiply(X.q0);const up=new THREE.Vector3(0,1,0).applyQuaternion(hq),fw=new THREE.Vector3(0,0,1).applyQuaternion(hq);
+ const talking=CH&&st<9;const chatVis=!AG||ta<1.2?1:Math.max(0,1-(ta-1.2)/.8);
+ X.brain.position.copy(head).addScaledVector(up,.11);X.brain.quaternion.copy(hq);X.brainM.uniforms.color.value.set(e.hot);X.brainM.uniforms.op.value=intro*chatVis*(.55+(talking?.45*(.5+.5*Math.sin(now*6)):0));
+ X.brainG.position.copy(X.brain.position);X.brainG.material.opacity=intro*chatVis*(e.add?.35:.18)*(talking?1:.5);
+ const mouth=head.clone().addScaledVector(up,.075).addScaledVector(fw,.115);X.mouthG.position.copy(mouth);X.mouthG.material.opacity=intro*chatVis*(talking?(e.add?.9:.6):.35);
+ X.waves.forEach((w,i)=>{const f=((now*1.2)+i/3)%1;w.position.copy(mouth).addScaledVector(fw,.01);w.quaternion.copy(cam.quaternion);w.scale.setScalar(.025+f*.07);w.material.opacity=talking?(1-f)*.9*chatVis:0});
+ // camera: close on the head (chatbot) -> full room (agent) -> close as the popcorn is offered
+ const pull=AG?seg(ta,.3,2.6):0,fin=AG?seg(ta,17,19.2):0;
+ const cHead=head.clone().addScaledVector(up,.08);const pA=cHead.clone().add(new THREE.Vector3(.04,.0,2.0)),lA=cHead.clone().add(new THREE.Vector3(.16,-.12,0));
+ const pB=new THREE.Vector3(.75+Math.sin(now*.12)*.15,1.9,7.3),lB=new THREE.Vector3(.55,.95,-.9);const pC=new THREE.Vector3(S2.x,1.55,S2.z+4.2),lC=new THREE.Vector3(S2.x+.12,1.12,S2.z);
+ const camP=pA.clone().lerp(pB,pull).lerp(pC,fin),camL=lA.clone().lerp(lB,pull).lerp(lC,fin);if(!AG){camP.copy(pA);camL.copy(lA)}cam.position.lerp(camP,AG?.12:1);if(!X.camL)X.camL=camL.clone();X.camL.lerp(camL,AG?.12:1);cam.lookAt(X.camL);
+ if(land>0){cam.position.x+=Math.sin(now*60)*land*land*.03;cam.position.y+=Math.cos(now*55)*land*land*.03}
+ // chatbot answer, typed
+ if(CH){const L=chatLines(QUERY);const n=Math.floor(Math.max(0,st-.6)*38);const key=n+'';if(X.chatKey!==key){X.chatKey=key;let left=n;$('reply').innerHTML=L.map((l,i)=>{const s=l.slice(0,Math.max(0,left));left-=l.length;return s?`<div class="${i===0?'rh':i===L.length-1?'rq':'rl'}">${s.replace(/</g,'&lt;')}</div>`:''}).join('')}}
+ // floating tag above the head
+ const tg=$('tag');const tx=AG?tag:CH?(st<9?'thinking and talking':'done talking · you do the work'):'';if(tg.textContent!==tx)tg.textContent=tx;const hp=head.clone().add(new THREE.Vector3(0,AG&&pull>.5&&fin<.5?.55:.3,0)).project(cam);tg.style.left=((hp.x+1)/2*innerWidth)+'px';tg.style.top=((1-hp.y)/2*innerHeight)+'px';tg.style.opacity=tx?1:0;tg.style.color=AG?e.hot:e.ink;
+ $('word').style.opacity=t>1&&!(AG&&ta>.5)?1:0;$('mode').style.opacity='';if(t>1.6)$('mode').classList.add('on');
+ R.render(S,cam)}
+loop();
+}
+</script>
+</body>
+</html>
